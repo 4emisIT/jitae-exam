@@ -75,6 +75,15 @@ pre{white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:10px;bo
 .ath .it .nm{cursor:pointer}
 .ath .m button{width:62px;height:62px}
 .rm{border:0;background:none;color:var(--mut);font-size:20px;padding:8px}
+select{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.it.sel{outline:3px solid var(--red);outline-offset:-3px}
+.selbar{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;gap:8px}
+.selbar b{flex:1;min-width:90px}
+.selbar .mk{width:70px;height:54px;border-radius:12px;border:0;color:#fff;font-size:26px;font-weight:700}
+.selbar .mk.g{background:var(--g)}.selbar .mk.y{background:var(--y)}.selbar .mk.b{background:var(--b)}.selbar .mk:disabled{opacity:.3}
+.tbl{width:100%;border-collapse:collapse;margin-top:8px}
+.tbl th,.tbl td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line)}
+.tbl tr.ok td:last-child{color:var(--g);font-weight:700}.tbl tr.no td:last-child{color:var(--b);font-weight:700}
 @media print{header,.noprint{display:none!important}body{background:#fff;color:#000}}
 </style>
 </head>
@@ -158,15 +167,42 @@ function sectionsFor(kup){
 
 /* ===== Хранилище ===== */
 const K='jitae-exam-v1';
+const today=()=>new Date().toISOString().slice(0,10);
+// Экзамены (sessions) = именованные события; у каждого спортсмена ses (экзамен) и grp (группа)
+function migrate(d){
+  d.roster=d.roster||[];d.exams=d.exams||{};d.sessions=d.sessions||{};
+  const ex={};
+  for(const k in d.exams){const e=d.exams[k];
+    if(!e.ses){const dt=e.date||today();e.ses='d'+dt;if(!d.sessions[e.ses])d.sessions[e.ses]={id:e.ses,name:'Экзамен '+dt,date:dt}}
+    e.grp=e.grp||'';delete e.date;
+    ex[e.ses+'|'+e.name+'|'+e.kup]=e}
+  d.exams=ex;return d;
+}
+function load(){let d;try{d=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){d={}}return migrate(d)}
 let DB=load();
-function load(){try{return Object.assign({roster:[],exams:{}},JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){return {roster:[],exams:{}}}}
 function save(){localStorage.setItem(K,JSON.stringify(DB));kick()}
 const $=s=>document.querySelector(s), app=$('#app');
 const el=(t,a={},...ch)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),a[k]);else if(a[k]!==false&&a[k]!==null)e.setAttribute(k,a[k])}
   for(const c of ch.flat())if(c!=null)e.append(c.nodeType?c:document.createTextNode(c));return e};
-const today=()=>new Date().toISOString().slice(0,10);
-const exKey=(n,k)=>n+'|'+k;
-
+let CS=localStorage.getItem('jitae-exam-cur')||''; // текущий экзамен
+let CG=localStorage.getItem('jitae-exam-grp')||''; // группа для новых участников
+let GG='',GF=0,GI=0,GB=null; // фильтры группового режима
+let SELMODE=false;const SELS=new Set();
+function ensureSession(){
+  if(!DB.sessions[CS]){
+    const ids=Object.keys(DB.sessions);
+    if(ids.length)CS=ids.sort((a,b)=>DB.sessions[b].date.localeCompare(DB.sessions[a].date))[0];
+    else{const dt=today();CS='d'+dt;DB.sessions[CS]={id:CS,name:'Экзамен '+dt,date:dt}}
+  }
+  localStorage.setItem('jitae-exam-cur',CS);
+}
+ensureSession();
+const exKey=(n,k,ses=CS)=>ses+'|'+n+'|'+k;
+const keyOf=e=>exKey(e.name,e.kup,e.ses);
+const sessEx=()=>Object.values(DB.exams).filter(e=>e.ses===CS);
+const sessDate=e=>(DB.sessions[e.ses]||{}).date||'';
+const sessName=e=>(DB.sessions[e.ses]||{}).name||'';
+const newExam=(name,kup)=>({name,kup,ses:CS,grp:CG,marks:{},note:'',updated:Date.now()});
 
 /* ===== Облако: общая работа с нескольких устройств ===== */
 const DEFAULT_API='https://jitae-exam.jitae.workers.dev';
@@ -178,9 +214,10 @@ function saveSY(){localStorage.setItem(SK,JSON.stringify(SY))}
 function flat(){
   const o={};
   DB.roster.forEach(r=>o['r\t'+r.name]=r.birth||'');
+  Object.values(DB.sessions).forEach(x=>o['s\t'+x.id]=JSON.stringify({n:x.name,d:x.date}));
   Object.values(DB.exams).forEach(e=>{
-    o['x\t'+e.name+'\t'+e.kup]=JSON.stringify({d:e.date,n:e.note||''});
-    for(const id in e.marks)o['m\t'+e.name+'\t'+e.kup+'\t'+id]=e.marks[id];
+    o['x\t'+e.ses+'\t'+e.name+'\t'+e.kup]=JSON.stringify({n:e.note||'',g:e.grp||''});
+    for(const id in e.marks)o['m\t'+e.ses+'\t'+e.name+'\t'+e.kup+'\t'+id]=e.marks[id];
   });
   return o;
 }
@@ -192,17 +229,24 @@ function applyRemote(k,v){
     else if(i>=0)DB.roster[i].birth=v;else DB.roster.push({name:p[1],birth:v});
     return;
   }
-  const key=exKey(p[1],+p[2]);
-  if(p[0]==='x'){
+  if(p[0]==='s'){
+    if(v===null)delete DB.sessions[p[1]];
+    else{const d=JSON.parse(v);DB.sessions[p[1]]={id:p[1],name:d.n,date:d.d}}
+    ensureSession();return;
+  }
+  // старый формат ключей (до экзаменов) пропускаем
+  if(p[0]==='x'&&p.length===4){
+    const key=exKey(p[2],+p[3],p[1]);
     if(v===null){delete DB.exams[key];return}
     const d=JSON.parse(v);
-    const e=DB.exams[key]||(DB.exams[key]={name:p[1],kup:+p[2],date:d.d,marks:{},note:'',updated:Date.now()});
-    e.date=d.d;e.note=d.n;e.updated=Date.now();return;
+    const e=DB.exams[key]||(DB.exams[key]={name:p[2],kup:+p[3],ses:p[1],grp:'',marks:{},note:'',updated:Date.now()});
+    e.note=d.n;e.grp=d.g;e.updated=Date.now();return;
   }
-  if(p[0]==='m'){
+  if(p[0]==='m'&&p.length===5){
+    const key=exKey(p[2],+p[3],p[1]);
     let e=DB.exams[key];
-    if(!e){if(v===null)return;e=DB.exams[key]={name:p[1],kup:+p[2],date:'',marks:{},note:'',updated:Date.now()}}
-    if(v===null)delete e.marks[p[3]];else e.marks[p[3]]=v;
+    if(!e){if(v===null)return;e=DB.exams[key]={name:p[2],kup:+p[3],ses:p[1],grp:'',marks:{},note:'',updated:Date.now()}}
+    if(v===null)delete e.marks[p[4]];else e.marks[p[4]]=v;
     e.updated=Date.now();
   }
 }
@@ -272,7 +316,7 @@ function home(){
   const search=el('input',{type:'search',placeholder:'Найти спортсмена…',value:sel.q,oninput:e=>{sel.q=e.target.value;draw()}});
   const kb=el('div',{class:'kups'},KUPS.map(k=>el('button',{class:sel.kup===k?'on':'',onclick:()=>{sel.kup=k;home()}},k)));
   const go=el('button',{class:'go',onclick:()=>openExam(sel.name,sel.kup)},'Начать экзамен');
-  const add=el('button',{class:'ghost',style:null,onclick:()=>{const k=exKey(sel.name,sel.kup);if(!DB.exams[k])DB.exams[k]={name:sel.name,kup:sel.kup,date:GD,marks:{},note:'',updated:Date.now()};save();sel.name='';home()}},'+ Добавить в группу и выбрать следующего');
+  const add=el('button',{class:'ghost',style:null,onclick:()=>{const k=exKey(sel.name,sel.kup);if(!DB.exams[k])DB.exams[k]=newExam(sel.name,sel.kup);save();sel.name='';home()}},'+ Добавить в экзамен и выбрать следующего');
   const info=el('div',{class:'lbl'});
   function upd(){
     go.disabled=add.disabled=!(sel.name&&sel.kup);
@@ -282,14 +326,15 @@ function home(){
   const bk=el('input',{type:'file',accept:'.json,application/json',hidden:true,onchange:restore});
   const csv=el('input',{type:'file',accept:'.csv,text/csv,text/plain',hidden:true,onchange:importCsv});
   app.append(
-    el('div',{class:'card'},
+    sessionCard(),
+    el('div',{class:'card',style:'margin-top:12px'},
       el('div',{class:'lbl',style:null},'1. Спортсмен'),search,list,
       el('div',{class:'lbl'},'2. На какой пояс сдаёт (куп)'),kb,
       el('div',{class:'lbl'},'Требования'),
       el('div',{},sel.kup?BLOCKS[blockOf(sel.kup)].title:'выберите куп'),info,add,go),
     groupBar(),cloudBar(),
     el('div',{class:'row noprint',style:null},
-      el('div',{class:'lbl'},'Сохранённые экзамены'),),
+      el('div',{class:'lbl'},'Участники этого экзамена'),),
     savedList(),
     el('div',{class:'row noprint'},
       el('button',{class:'ghost',onclick:()=>csv.click()},'Загрузить список клуба (CSV)'),
@@ -300,33 +345,65 @@ function home(){
     el('p',{class:'lbl'},'Список клуба хранится только на этом устройстве, на сайт не отправляется.'));
   draw();upd();
 }
-let GD=today(), GB=null, GI=0;
+function sessionCard(){
+  const list=Object.values(DB.sessions).sort((a,b)=>b.date.localeCompare(a.date)||a.name.localeCompare(b.name));
+  const cur=DB.sessions[CS];
+  const cntOf=id=>Object.values(DB.exams).filter(e=>e.ses===id).length;
+  const pick=el('select',{onchange:e=>{CS=e.target.value;CG='';GG='';GF=0;GI=0;SELS.clear();localStorage.setItem('jitae-exam-cur',CS);localStorage.setItem('jitae-exam-grp','');home()}},
+    list.map(x=>el('option',{value:x.id,selected:x.id===CS?'selected':null},x.name+' · '+x.date+' · '+cntOf(x.id)+' чел.')));
+  const groups=[...new Set(sessEx().map(e=>e.grp).filter(Boolean))].sort();
+  const gin=el('input',{type:'text',list:'grps',placeholder:'Например: Группа 1, 10:00',value:CG,autocomplete:'off',
+    oninput:e=>{CG=e.target.value.trim();localStorage.setItem('jitae-exam-grp',CG)}});
+  const dl=el('datalist',{id:'grps'},groups.map(g=>el('option',{value:g})));
+  const newSes=()=>{
+    const n=prompt('Название экзамена','Экзамен '+today());if(!n||!n.trim())return;
+    const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    if(CS[0]==='d'&&!cntOf(CS))delete DB.sessions[CS]; // пустой автоматический экзамен не нужен
+    DB.sessions[id]={id,name:n.trim(),date:today()};CS=id;CG='';GG='';GF=0;GI=0;
+    localStorage.setItem('jitae-exam-cur',CS);localStorage.setItem('jitae-exam-grp','');save();home();
+  };
+  const rename=()=>{const n=prompt('Название экзамена',cur.name);if(!n||!n.trim())return;cur.name=n.trim();save();home()};
+  const delSes=()=>{
+    const n=cntOf(CS);
+    if(!confirm('Удалить экзамен «'+cur.name+'» целиком ('+n+' чел.)? Отметки пропадут и в облаке. Сначала скачай результаты (CSV), если они нужны.'))return;
+    if(!confirm('Точно удалить «'+cur.name+'»? Отменить нельзя.'))return;
+    Object.values(DB.exams).filter(e=>e.ses===CS).forEach(e=>delete DB.exams[keyOf(e)]);
+    delete DB.sessions[CS];ensureSession();CG='';GG='';save();home();
+  };
+  return el('div',{class:'card noprint'},
+    el('div',{class:'lbl',style:'margin-top:0'},'Экзамен'),
+    pick,
+    el('div',{class:'row',style:'margin-top:8px'},
+      el('button',{class:'ghost',onclick:newSes},'+ Новый экзамен'),
+      el('button',{class:'ghost',onclick:rename},'Переименовать'),
+      el('input',{type:'date',value:cur.date,style:'width:auto',onchange:e=>{cur.date=e.target.value||today();save()}}),
+      el('button',{class:'ghost',style:'margin-left:auto',onclick:delSes},'Удалить экзамен')),
+    el('div',{class:'lbl'},'Группа, в которую сейчас добавляешь людей (необязательно)'),gin,dl);
+}
 function groupBar(){
-  const n=Object.values(DB.exams).filter(e=>e.date===GD).length;
+  const n=sessEx().length;
   return el('div',{class:'card noprint',style:'margin-top:12px'},
-    el('div',{class:'lbl',style:'margin-top:0'},'Групповой режим: вся группа по одной технике (без ограничения по числу людей)'),
+    el('div',{class:'lbl',style:'margin-top:0'},'Групповой режим: все по одной технике'),
     el('div',{class:'row'},
-      el('input',{type:'date',value:GD,style:'width:auto',onchange:e=>{GD=e.target.value||today();GB=null;GI=0;home()}}),
-      el('button',{class:'go',style:'width:auto;flex:1;margin:0',disabled:n?false:'disabled',onclick:()=>group()},'Открыть группу ('+n+' чел.)'),
-      el('button',{class:'ghost',disabled:n?false:'disabled',onclick:delGroup},'Удалить всю группу')));
+      el('button',{class:'go',style:'width:auto;flex:1;margin:0',disabled:n?false:'disabled',onclick:()=>group()},'Открыть ('+n+' чел.)'),
+      el('button',{class:'ghost',disabled:n?false:'disabled',onclick:()=>{GG='';groupResults(sessEx(),DB.sessions[CS].name)}},'Итоги')));
 }
 function delExam(e,ask){
-  if(ask&&!confirm('Удалить экзамен: '+e.name+' ('+e.kup+' куп)? Отметки пропадут и в облаке.'))return;
-  delete DB.exams[exKey(e.name,e.kup)];save();home();
+  if(ask&&!confirm('Удалить участника: '+e.name+' ('+e.kup+' куп)? Отметки пропадут и в облаке.'))return;
+  delete DB.exams[keyOf(e)];save();home();
 }
-function delGroup(){
-  const ex=Object.values(DB.exams).filter(e=>e.date===GD);
-  if(!ex.length)return;
-  if(!confirm('Удалить ВСЮ группу за '+GD+' ('+ex.length+' чел.)? Отметки пропадут и в облаке. Сначала скачай результаты (CSV), если они нужны.'))return;
-  if(!confirm('Точно удалить '+ex.length+' экзаменов? Отменить нельзя.'))return;
-  ex.forEach(e=>delete DB.exams[exKey(e.name,e.kup)]);save();home();
+function delGroup(list,label){
+  if(!list.length)return;
+  if(!confirm('Удалить '+label+' ('+list.length+' чел.)? Отметки пропадут и в облаке. Сначала скачай результаты (CSV), если они нужны.'))return;
+  if(!confirm('Точно удалить '+list.length+' человек? Отменить нельзя.'))return;
+  list.forEach(e=>delete DB.exams[keyOf(e)]);save();GG='';home();
 }
 function savedList(){
-  const ex=Object.values(DB.exams).sort((a,b)=>b.updated-a.updated);
+  const ex=sessEx().sort((a,b)=>b.updated-a.updated);
   if(!ex.length)return el('p',{},'Пока пусто.');
   return el('div',{class:'list'},ex.map(e=>{const c=counts(e);return el('div',{class:'row',style:'flex-wrap:nowrap;gap:4px'},
     el('button',{class:'pick',style:'flex:1',onclick:()=>openExam(e.name,e.kup)},
-      e.name,el('small',{},e.kup+' куп · '+e.date+' · ✓'+c.g+' ~'+c.y+' ✗'+c.b+(c.n?' · не отмечено '+c.n:''))),
+      e.name,el('small',{},e.kup+' куп'+(e.grp?' · '+e.grp:'')+' · ✓'+c.g+' ~'+c.y+' ✗'+c.b+(c.n?' · не отмечено '+c.n:''))),
     el('button',{class:'rm',title:'Удалить',onclick:()=>delExam(e,true)},'✕'))}));
 }
 function importCsv(ev){
@@ -347,11 +424,11 @@ function counts(e){
 }
 function openExam(name,kup){
   const key=exKey(name,kup);
-  if(!DB.exams[key]){DB.exams[key]={name,kup,date:today(),marks:{},note:'',updated:Date.now()};save()}
+  if(!DB.exams[key]){DB.exams[key]=newExam(name,kup);save()}
   exam(DB.exams[key]);
 }
 function exam(e){
-  VIEW=()=>{if(DB.exams[exKey(e.name,e.kup)]===e)exam(e);else home()};
+  VIEW=()=>{if(DB.exams[keyOf(e)]===e)exam(e);else home()};
   $('#ttl').textContent=e.name+' → '+e.kup+' куп';$('#hb').hidden=false;$('#hb').onclick=()=>{home()};
   app.replaceChildren();
   const secs=sectionsFor(e.kup);
@@ -376,34 +453,35 @@ function exam(e){
       rows);
   }));
   const note=el('textarea',{rows:3,placeholder:'Заметка по спортсмену…',oninput:ev=>{e.note=ev.target.value;e.updated=Date.now();save()}});note.value=e.note||'';
-  const date=el('input',{type:'date',value:e.date,onchange:ev=>{e.date=ev.target.value;save()}});
+  const date=el('input',{type:'text',list:'grps',placeholder:'Группа',value:e.grp||'',oninput:ev=>{e.grp=ev.target.value.trim();e.updated=Date.now();save()}});
   app.append(
-    el('div',{class:'bar'},el('h2',{},'Вся техника до '+e.kup+' куп (с белого пояса)'),el('div',{class:'cnt'},cg,cy,cb,cn)),
+    el('div',{class:'bar'},el('h2',{},sessName(e)+' · вся техника до '+e.kup+' куп (с белого пояса)'),el('div',{class:'cnt'},cg,cy,cb,cn)),
     cols,
-    el('div',{class:'foot'},note,date),
+    el('div',{class:'foot'},note,date,el('datalist',{id:'grps'},[...new Set(sessEx().map(x=>x.grp).filter(Boolean))].map(g=>el('option',{value:g})))),
     el('button',{class:'go',onclick:()=>result(e)},'Итог'),
     el('button',{class:'ghost',style:'margin-top:10px',onclick:()=>delExam(e,true)},'Удалить этот экзамен'));
   refresh();
 }
 
 /* ===== Групповой режим ===== */
-let GF=0; // фильтр по куп (0 — все)
 function group(){
   VIEW=group;
-  const all=Object.values(DB.exams).filter(e=>e.date===GD);
-  $('#ttl').textContent='Группа · '+GD+' · '+all.length+' чел.';$('#hb').hidden=false;$('#hb').onclick=home;
+  const all=sessEx();
+  const groups=[...new Set(all.map(e=>e.grp).filter(Boolean))].sort();
+  if(GG&&!groups.includes(GG))GG='';
+  const pool=all.filter(e=>!GG||e.grp===GG);
+  $('#ttl').textContent=DB.sessions[CS].name+(GG?' · '+GG:'')+' · '+pool.length+' чел.';$('#hb').hidden=false;$('#hb').onclick=home;
   app.replaceChildren();
   if(!all.length){home();return}
-  const kupsAll=[...new Set(all.map(e=>e.kup))].sort((a,b)=>b-a);
+  const kupsAll=[...new Set(pool.map(e=>e.kup))].sort((a,b)=>b-a);
   if(GF&&!kupsAll.includes(GF))GF=0;
-  const ex=all.filter(e=>!GF||e.kup===GF);
-  // объединённый список техник: разделы по порядку, техники без повторов
+  const ex=pool.filter(e=>!GF||e.kup===GF);
   const L=[],seen=new Set();
   SEC.forEach(([key,title])=>ex.forEach(e=>{const s=sectionsFor(e.kup).find(x=>x.id===key);
     if(s)s.items.forEach(i=>{if(!seen.has(i.id)){seen.add(i.id);L.push({sec:title,...i})}})}));
-  // порядок внутри раздела: по id блока, пхумсэ — по номеру
   const so=Object.fromEntries(SEC.map(([k],i)=>[k,i]));
   L.sort((a,b)=>so[a.id.split('.')[1]||'poomsae']-so[b.id.split('.')[1]||'poomsae']||(a.id.replace('P0','P9')<b.id.replace('P0','P9')?-1:1));
+  if(!L.length){home();return}
   GI=Math.min(Math.max(GI,0),L.length-1);
   const it=L[GI];
   const has=e=>sectionsFor(e.kup).some(s=>s.items.some(i=>i.id===it.id));
@@ -412,32 +490,79 @@ function group(){
   const sel=el('select',{onchange:e=>{GI=+e.target.value;group()}},
     L.map((x,i)=>el('option',{value:i,selected:i===GI?'selected':null},x.sec+' · '+(x.ko||x.ru))));
   const cnt=el('div',{class:'lbl',style:'margin:0'});
-  const paint=(row,e)=>{const v=e.marks[it.id];row.classList.toggle('done',!!v);row.querySelectorAll('.m button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))};
+  const paint=(row,e)=>{const v=e.marks[it.id];row.classList.toggle('done',!!v);row.classList.toggle('sel',SELMODE&&SELS.has(keyOf(e)));
+    row.querySelectorAll('.m button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))};
   const upd=()=>{cnt.textContent='Отмечено: '+people.filter(e=>e.marks[it.id]).length+' из '+people.length};
   const rows=people.map(e=>{
     const row=el('div',{class:'it'},
-      el('div',{class:'nm',onclick:()=>exam(e)},el('b',{},e.name),el('i',{},e.kup+' куп')),
+      el('div',{class:'nm',onclick:()=>{if(SELMODE){const k=keyOf(e);SELS.has(k)?SELS.delete(k):SELS.add(k);paint(row,e);selInfo()}else exam(e)}},
+        el('b',{},e.name),el('i',{},e.kup+' куп'+(e.grp&&!GG?' · '+e.grp:''))),
       el('div',{class:'m'},[['g','✓'],['y','~'],['b','✗']].map(([v,t])=>el('button',{class:v,'data-v':v,onclick:()=>{
         if(e.marks[it.id]===v)delete e.marks[it.id];else e.marks[it.id]=v;e.updated=Date.now();save();paint(row,e);upd()}},t))));
     paint(row,e);return row;
   });
+  const selBar=el('div',{class:'row selbar'});
+  function selInfo(){
+    const n=people.filter(e=>SELS.has(keyOf(e))).length;
+    selBar.replaceChildren(
+      el('b',{},'Выбрано: '+n),
+      el('button',{class:'ghost',onclick:()=>{people.forEach(e=>SELS.add(keyOf(e)));group()}},'Все'),
+      el('button',{class:'ghost',onclick:()=>{SELS.clear();group()}},'Снять'),
+      ...[['g','✓'],['y','~'],['b','✗']].map(([v,t])=>el('button',{class:'mk '+v,disabled:n?null:'disabled',onclick:()=>{
+        people.filter(e=>SELS.has(keyOf(e))).forEach(e=>{e.marks[it.id]=v;e.updated=Date.now()});save();SELS.clear();group()}},t)));
+  }
   app.append(
+    groups.length?el('div',{class:'tabs'},[['Все группы',''],...groups.map(g=>[g,g])].map(([t,g])=>el('button',{class:g===GG?'on':'',onclick:()=>{GG=g;GF=0;GI=0;group()}},t))):null,
     el('div',{class:'tabs'},[['Все',0],...kupsAll.map(k=>[k+' куп',k])].map(([t,k])=>el('button',{class:k===GF?'on':'',onclick:()=>{GF=k;GI=0;group()}},t))),
     el('div',{class:'tech'},
       el('button',{onclick:()=>go(-1),disabled:GI===0?'disabled':null},'‹'),
       el('div',{class:'big'},el('b',{},it.ko||it.ru),el('i',{},(it.ko&&it.ru?it.ru+' · ':'')+it.sec+' · '+(GI+1)+'/'+L.length),sel),
       el('button',{onclick:()=>go(1),disabled:GI===L.length-1?'disabled':null},'›')),
     el('div',{class:'row',style:'margin-bottom:10px'},cnt,
-      el('button',{class:'ghost',style:'margin-left:auto',onclick:()=>{people.forEach(x=>{if(!x.marks[it.id])x.marks[it.id]='g';x.updated=Date.now()});save();group()}},'Неотмеченным ✓')),
+      el('button',{class:'ghost',style:'margin-left:auto'+(SELMODE?';background:var(--ink);color:var(--bg)':''),onclick:()=>{SELMODE=!SELMODE;SELS.clear();group()}},SELMODE?'Выбор: вкл':'Выбрать нескольких'),
+      el('button',{class:'ghost',onclick:()=>{people.forEach(x=>{if(!x.marks[it.id])x.marks[it.id]='g';x.updated=Date.now()});save();group()}},'Неотмеченным ✓')),
+    SELMODE?selBar:null,
     el('div',{class:'ath'},rows),
-    el('button',{class:'go',onclick:()=>go(1),disabled:GI===L.length-1?'disabled':null},'Следующая техника ›'));
+    el('button',{class:'go',onclick:()=>go(1),disabled:GI===L.length-1?'disabled':null},'Следующая техника ›'),
+    el('div',{class:'row',style:'margin-top:12px'},
+      el('button',{class:'ghost',onclick:()=>groupResults(pool,DB.sessions[CS].name+(GG?' · '+GG:''))},'Итоги'),
+      el('button',{class:'ghost',onclick:()=>delGroup(pool,GG?'группу «'+GG+'»':'всех участников экзамена')},GG?'Удалить эту группу':'Удалить всех')));
+  if(SELMODE)selInfo();
   upd();
+}
+
+/* ===== Итоги группы ===== */
+function groupResults(list,title){
+  VIEW=null;
+  $('#ttl').textContent='Итоги · '+title;$('#hb').hidden=false;$('#hb').onclick=()=>group();
+  app.replaceChildren();
+  const th=Number(localStorage.getItem('jitae-exam-th')||70);
+  const rows=list.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(e=>{
+    const c=counts(e),tot=c.g+c.y+c.b+c.n,pct=Math.round((c.g+c.y*0.5)/tot*100);
+    const st=c.n?'не закончено':pct>=th?'сдал':'пересдача';
+    return {e,c,pct,st};
+  });
+  const ok=rows.filter(r=>r.st==='сдал').length;
+  const thIn=el('input',{type:'number',min:0,max:100,value:th,style:'width:90px;padding:10px',onchange:ev=>{localStorage.setItem('jitae-exam-th',ev.target.value||70);groupResults(list,title)}});
+  const tbl=el('table',{class:'tbl'},
+    el('tr',{},['Имя','Куп','Группа','✓','~','✗','…','%','Итог'].map(h=>el('th',{},h))),
+    rows.map(r=>el('tr',{class:r.st==='сдал'?'ok':r.st==='пересдача'?'no':''},
+      el('td',{},r.e.name),el('td',{},r.e.kup),el('td',{},r.e.grp||''),el('td',{},r.c.g),el('td',{},r.c.y),el('td',{},r.c.b),el('td',{},r.c.n),el('td',{},r.pct),el('td',{},r.st))));
+  const txt=title+'\n'+rows.map(r=>[r.e.name,r.e.kup+' куп',r.e.grp||'','✓'+r.c.g,'~'+r.c.y,'✗'+r.c.b,r.pct+'%',r.st].join('\t')).join('\n');
+  app.append(
+    el('div',{class:'card res'},
+      el('div',{class:'row noprint'},el('span',{},'Порог «сдал», %: '),thIn,
+        el('span',{class:'lbl',style:'margin:0'},'% = (хорошо + ½·средне) из всех техник; «не закончено», пока есть неотмеченные')),
+      el('h3',{},title+' · сдали '+ok+' из '+rows.length),tbl),
+    el('div',{class:'row noprint',style:'margin-top:12px'},
+      el('button',{class:'ghost',onclick:()=>navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>alert('Скопировано'))},'Копировать'),
+      el('button',{class:'ghost',onclick:()=>print()},'Печать')));
 }
 
 /* ===== Итог ===== */
 function summaryText(e){
   const secs=sectionsFor(e.kup),c=counts(e);
-  const lines=[`${e.name} — на ${e.kup} куп, ${e.date}`,`Хорошо: ${c.g}, средне: ${c.y}, плохо: ${c.b}, не отмечено: ${c.n}`];
+  const lines=[`${e.name} — на ${e.kup} куп, ${sessName(e)}, ${sessDate(e)}${e.grp?', '+e.grp:''}`,`Хорошо: ${c.g}, средне: ${c.y}, плохо: ${c.b}, не отмечено: ${c.n}`];
   const grp={b:'Плохо',y:'Средне',n:'Не отмечено'};
   for(const v of ['b','y','n']){
     const out=[];secs.forEach(s=>s.items.forEach(i=>{const m=e.marks[i.id]||'n';if(m===v)out.push(s.title+': '+[i.ko,i.ru].filter(Boolean).join(' — '))}));
@@ -463,7 +588,8 @@ function backup(){
 function restore(ev){
   const f=ev.target.files[0];if(!f)return;
   f.text().then(t=>{
-    let d;try{d=JSON.parse(t)}catch(e){alert('Не тот файл');return}
+    let d;try{d=migrate(JSON.parse(t))}catch(e){alert('Не тот файл');return}
+    for(const id in d.sessions)if(!DB.sessions[id])DB.sessions[id]=d.sessions[id];
     const have=new Set(DB.roster.map(r=>r.name));
     (d.roster||[]).forEach(r=>{if(!have.has(r.name)){DB.roster.push(r);have.add(r.name)}});
     DB.roster.sort((a,b)=>a.name.localeCompare(b.name));
@@ -474,10 +600,10 @@ function restore(ev){
   });
 }
 function exportAll(){
-  const rows=[['ФИО','куп','дата','раздел','техника','оценка']];
+  const rows=[['экзамен','группа','ФИО','куп','дата','раздел','техника','оценка']];
   const w={g:'хорошо',y:'средне',b:'плохо'};
   Object.values(DB.exams).forEach(e=>sectionsFor(e.kup).forEach(s=>s.items.forEach(i=>
-    rows.push([e.name,e.kup,e.date,s.title,[i.ko,i.ru].filter(Boolean).join(' — '),w[e.marks[i.id]]||''] ))));
+    rows.push([sessName(e),e.grp||'',e.name,e.kup,sessDate(e),s.title,[i.ko,i.ru].filter(Boolean).join(' — '),w[e.marks[i.id]]||''] ))));
   const csv='﻿'+rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');
   const a=el('a',{href:URL.createObjectURL(new Blob([csv],{type:'text/csv'})),download:'exam-'+today()+'.csv'});
   document.body.append(a);a.click();a.remove();
