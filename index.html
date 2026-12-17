@@ -108,7 +108,7 @@ td.ac,span.ac{text-align:center;font-weight:700;white-space:nowrap}
 .mx .hb .mk{border:0;border-radius:8px;color:#fff;padding:6px 10px;font-size:15px;font-weight:700}
 .mx .hb .mk.g{background:var(--g)}.mx .hb .mk.y{background:var(--y)}.mx .hb .mk.b{background:var(--b)}
 .tabs.sections button{font-weight:700}
-@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}header,.noprint{display:none!important}body{background:#fff;color:#000}}
+@media print{:root{--ink:#121212;--bg:#fff;--card:#fff;--line:#ccc;--mut:#555}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}header,.noprint{display:none!important}body{background:#fff;color:#000}.res{border:0;padding:0}}
 </style>
 </head>
 <body>
@@ -229,7 +229,7 @@ const sessName=e=>(DB.sessions[e.ses]||{}).name||'';
 const newExam=(name,kup)=>({name,kup,ses:CS,grp:CG,marks:{},note:'',updated:Date.now()});
 
 /* ===== Облако: общая работа с нескольких устройств ===== */
-const APP_V=3, APP_LABEL='версия 3 · 17.12';
+const APP_V=3, APP_LABEL='версия 3 · 17.12 · мастер-лист';
 /* Локальные копии: защита от потери данных (в том числе из-за ошибок синхронизации) */
 const BK='jitae-exam-bak';
 function snaps(){try{return JSON.parse(localStorage.getItem(BK)||'[]')}catch(e){return []}}
@@ -362,6 +362,40 @@ function cloudBar(){
 }
 if(SY.code)setTimeout(sync,300);
 
+/* ===== Мастер-лист бойцов (Google Sheets через Apps Script) =====
+   Ссылка и пароль хранятся только на этом устройстве (не в облаке экзамена и не в коде: страница публичная). */
+const MK='jitae-exam-master';
+const MS=Object.assign({url:'',token:'',last:0},JSON.parse(localStorage.getItem(MK)||'{}'));
+const saveMS=()=>localStorage.setItem(MK,JSON.stringify(MS));
+async function loadMaster(){
+  if(!MS.url||!MS.token){alert('Впиши ссылку и пароль мастер-листа');return}
+  let j;
+  try{
+    const r=await fetch(MS.url+(MS.url.includes('?')?'&':'?')+'token='+encodeURIComponent(MS.token));
+    j=await r.json();
+  }catch(e){alert('Мастер-лист не отвечает. Проверь интернет и ссылку.');return}
+  if(!j||!j.ok||!Array.isArray(j.fighters)){alert('Мастер-лист ответил ошибкой: '+((j&&j.error)||'неизвестно')+(j&&j.error==='bad token'?' (неверный пароль)':''));return}
+  const have=new Set(DB.roster.map(r=>r.name.toLowerCase()));
+  let add=0;
+  j.fighters.forEach(f=>{const n=String(f.name||'').trim();
+    if(n.length<3||/^treneri$/i.test(String(f.group||'').trim())||have.has(n.toLowerCase()))return;
+    DB.roster.push({name:n,birth:''});have.add(n.toLowerCase());add++});
+  DB.roster.sort((a,b)=>a.name.localeCompare(b.name));
+  MS.last=Date.now();saveMS();save();
+  alert('Мастер-лист: в нём '+j.fighters.length+', добавлено новых '+add+'. Всего в списке: '+DB.roster.length);
+  home();
+}
+function masterBar(){
+  const u=el('input',{type:'text',placeholder:'Ссылка мастер-листа (…/exec)',value:MS.url,autocapitalize:'off',autocomplete:'off'});
+  const t=el('input',{type:'password',placeholder:'Пароль мастер-листа',value:MS.token,autocomplete:'off',style:'margin-top:8px'});
+  return el('div',{class:'card noprint',style:'margin-top:12px'},
+    el('div',{class:'lbl',style:'margin-top:0'},'Мастер-лист бойцов клуба'),
+    u,t,
+    el('div',{class:'row',style:'margin-top:8px'},
+      el('button',{class:'go',style:'width:auto;flex:1;margin:0',onclick:()=>{MS.url=u.value.trim();MS.token=t.value.trim();saveMS();loadMaster()}},'Обновить список из мастер-листа')),
+    el('p',{class:'lbl'},(MS.last?'Обновлено: '+new Date(MS.last).toLocaleString('ru')+'. ':'')+'Ссылка и пароль хранятся только на этом устройстве. Новые бойцы добавляются в список, никто не удаляется.'));
+}
+
 /* ===== Экран 1: выбор ===== */
 let sel={name:'',kup:null,q:''};
 function home(){
@@ -377,7 +411,7 @@ function home(){
     if(q&&!DB.roster.some(r=>r.name.toLowerCase()===q))
       list.prepend(el('button',{class:'pick',onclick:()=>{const n=sel.q.trim();DB.roster.push({name:n,birth:''});DB.roster.sort((a,b)=>a.name.localeCompare(b.name));save();sel.name=n;sel.q='';home()}},
         '+ Добавить «'+sel.q.trim()+'»'));
-    if(!DB.roster.length&&!q)list.replaceChildren(el('p',{},'Список клуба пуст. Загрузите CSV кнопкой ниже или введите имя и добавьте вручную.'));
+    if(!DB.roster.length&&!q)list.replaceChildren(el('p',{},'Список клуба пуст. Обновите его из мастер-листа (блок ниже), загрузите CSV или введите имя и добавьте вручную.'));
   };
   const search=el('input',{type:'search',placeholder:'Найти спортсмена…',value:sel.q,oninput:e=>{sel.q=e.target.value;draw()}});
   const kb=el('div',{class:'kups'},KUPS.map(k=>el('button',{class:sel.kup===k?'on':'',onclick:()=>{sel.kup=k;home()}},k)));
@@ -398,7 +432,7 @@ function home(){
       el('div',{class:'lbl'},'2. На какой пояс сдаёт (куп)'),kb,
       el('div',{class:'lbl'},'Требования'),
       el('div',{},sel.kup?BLOCKS[blockOf(sel.kup)].title:'выберите куп'),info,add,go),
-    groupBar(),cloudBar(),backupsCard(),
+    groupBar(),masterBar(),cloudBar(),backupsCard(),
     el('div',{class:'row noprint'},
       el('button',{class:'ghost',onclick:()=>csv.click()},'Загрузить список клуба (CSV)'),
       el('button',{class:'ghost',onclick:exportAll},'Скачать все результаты (CSV)'),csv),
@@ -677,20 +711,21 @@ function groupResults(list,title){
   const th=Number(localStorage.getItem('jitae-exam-th')||70);
   const rows=list.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(e=>{
     const c=counts(e),tot=c.g+c.y+c.b+c.n,pct=Math.round((c.g+c.y*0.5)/tot*100);
-    const st=c.n?'не закончено':pct>=th?'сдал':'пересдача';
-    return {e,c,pct,st};
+    const pf=sectionsFor(e.kup).filter(x=>x.id==='poomsae').some(x=>x.items.some(i=>e.marks[i.id]==='b'));
+    const st=pf?'не сдал':c.n?'не закончено':pct>=th?'сдал':'не сдал';
+    return {e,c,pct,st,pf};
   });
   const ok=rows.filter(r=>r.st==='сдал').length;
   const thIn=el('input',{type:'number',min:0,max:100,value:th,style:'width:90px;padding:10px',onchange:ev=>{localStorage.setItem('jitae-exam-th',ev.target.value||70);groupResults(list,title)}});
   const tbl=el('table',{class:'tbl'},
     el('tr',{},['Имя','Куп','Группа','✓','~','✗','…','%','Итог'].map(h=>el('th',{},h))),
-    rows.map(r=>el('tr',{class:r.st==='сдал'?'ok':r.st==='пересдача'?'no':''},
-      el('td',{},r.e.name),el('td',{},r.e.kup),el('td',{},r.e.grp||''),el('td',{},r.c.g),el('td',{},r.c.y),el('td',{},r.c.b),el('td',{},r.c.n),el('td',{},r.pct),el('td',{},r.st))));
-  const txt=title+'\n'+rows.map(r=>[r.e.name,r.e.kup+' куп',r.e.grp||'','✓'+r.c.g,'~'+r.c.y,'✗'+r.c.b,r.pct+'%',r.st].join('\t')).join('\n');
+    rows.map(r=>el('tr',{class:r.st==='сдал'?'ok':r.st==='не сдал'?'no':''},
+      el('td',{},r.e.name),el('td',{},r.e.kup),el('td',{},r.e.grp||''),el('td',{},r.c.g),el('td',{},r.c.y),el('td',{},r.c.b),el('td',{},r.c.n),el('td',{},r.pct),el('td',{},r.st+(r.pf?' (пхумсэ ✗)':'')))));
+  const txt=title+'\n'+rows.map(r=>[r.e.name,r.e.kup+' куп',r.e.grp||'','✓'+r.c.g,'~'+r.c.y,'✗'+r.c.b,r.pct+'%',r.st+(r.pf?' (пхумсэ ✗)':'')].join('\t')).join('\n');
   app.append(
     el('div',{class:'card res'},
       el('div',{class:'row noprint'},el('span',{},'Порог «сдал», %: '),thIn,
-        el('span',{class:'lbl',style:'margin:0'},'% = (хорошо + ½·средне) из всех техник; «не закончено», пока есть неотмеченные')),
+        el('span',{class:'lbl',style:'margin:0'},'% = (хорошо + ½·средне) из всех техник; «не закончено», пока есть неотмеченные. Хоть одно пхумсэ ✗ — «не сдал» сразу')),
       el('h3',{},title+' · сдали '+ok+' из '+rows.length),tbl),
     el('div',{class:'row noprint',style:'margin-top:12px'},
       el('button',{class:'ghost',onclick:()=>navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>alert('Скопировано'))},'Копировать'),
