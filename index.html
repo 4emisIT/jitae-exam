@@ -31,6 +31,7 @@ input[type=text],input[type=search],textarea,input[type=date]{width:100%;font:in
 .go{width:100%;margin-top:18px;padding:18px;border:0;border-radius:14px;background:var(--red);color:#fff;font-size:19px;font-weight:700}
 .go:disabled{opacity:.35}
 .ghost{padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+#cloud{font-size:14px;opacity:.9}
 .badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line);color:var(--ink)}
 /* экзамен */
 .bar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
@@ -78,7 +79,7 @@ pre{white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:10px;bo
 </style>
 </head>
 <body>
-<header><h1 id="ttl">Экзамен на пояс</h1><button id="hb" hidden>← Назад</button></header>
+<header><h1 id="ttl">Экзамен на пояс</h1><span id="cloud"></span><button id="hb" hidden>← Назад</button></header>
 <main id="app"></main>
 
 <script>
@@ -159,16 +160,102 @@ function sectionsFor(kup){
 const K='jitae-exam-v1';
 let DB=load();
 function load(){try{return Object.assign({roster:[],exams:{}},JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){return {roster:[],exams:{}}}}
-function save(){localStorage.setItem(K,JSON.stringify(DB))}
+function save(){localStorage.setItem(K,JSON.stringify(DB));kick()}
 const $=s=>document.querySelector(s), app=$('#app');
 const el=(t,a={},...ch)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),a[k]);else if(a[k]!==false&&a[k]!==null)e.setAttribute(k,a[k])}
   for(const c of ch.flat())if(c!=null)e.append(c.nodeType?c:document.createTextNode(c));return e};
 const today=()=>new Date().toISOString().slice(0,10);
 const exKey=(n,k)=>n+'|'+k;
 
+
+/* ===== Облако: общая работа с нескольких устройств ===== */
+const DEFAULT_API='https://jitae-exam.jitae.workers.dev';
+const SK='jitae-exam-sync';
+let VIEW=null;
+let SY=Object.assign({code:'',api:DEFAULT_API,rev:0,synced:{}},JSON.parse(localStorage.getItem(SK)||'{}'));
+{const q=new URLSearchParams(location.search).get('api');if(q){SY.api=q;saveSY()}}
+function saveSY(){localStorage.setItem(SK,JSON.stringify(SY))}
+function flat(){
+  const o={};
+  DB.roster.forEach(r=>o['r\t'+r.name]=r.birth||'');
+  Object.values(DB.exams).forEach(e=>{
+    o['x\t'+e.name+'\t'+e.kup]=JSON.stringify({d:e.date,n:e.note||''});
+    for(const id in e.marks)o['m\t'+e.name+'\t'+e.kup+'\t'+id]=e.marks[id];
+  });
+  return o;
+}
+function applyRemote(k,v){
+  const p=k.split('\t');
+  if(p[0]==='r'){
+    const i=DB.roster.findIndex(r=>r.name===p[1]);
+    if(v===null){if(i>=0)DB.roster.splice(i,1)}
+    else if(i>=0)DB.roster[i].birth=v;else DB.roster.push({name:p[1],birth:v});
+    return;
+  }
+  const key=exKey(p[1],+p[2]);
+  if(p[0]==='x'){
+    if(v===null){delete DB.exams[key];return}
+    const d=JSON.parse(v);
+    const e=DB.exams[key]||(DB.exams[key]={name:p[1],kup:+p[2],date:d.d,marks:{},note:'',updated:Date.now()});
+    e.date=d.d;e.note=d.n;e.updated=Date.now();return;
+  }
+  if(p[0]==='m'){
+    let e=DB.exams[key];
+    if(!e){if(v===null)return;e=DB.exams[key]={name:p[1],kup:+p[2],date:'',marks:{},note:'',updated:Date.now()}}
+    if(v===null)delete e.marks[p[3]];else e.marks[p[3]]=v;
+    e.updated=Date.now();
+  }
+}
+let syBusy=false,syTimer=null,syState='';
+function setCloud(t){syState=t;$('#cloud').textContent=SY.code?t:''}
+function kick(){if(!SY.code)return;clearTimeout(syTimer);syTimer=setTimeout(sync,350)}
+async function sync(){
+  if(!SY.code)return;
+  if(syBusy){kick();return}
+  syBusy=true;setCloud('☁ …');
+  try{
+    const cur=flat(),ch={};
+    for(const k in cur)if(cur[k]!==SY.synced[k])ch[k]=cur[k];
+    for(const k in SY.synced)if(!(k in cur))ch[k]=null;
+    const r=await fetch(SY.api+'/sync',{method:'POST',headers:{'content-type':'application/json','x-code':SY.code},
+      body:JSON.stringify({since:SY.rev,changes:ch})});
+    if(!r.ok)throw new Error(r.status);
+    const j=await r.json();
+    let changed=false;
+    for(const k in ch){if(ch[k]===null)delete SY.synced[k];else SY.synced[k]=ch[k]}
+    j.changes.forEach(([k,v])=>{
+      if(k in ch)return; // наше изменение, сервер применил его последним
+      applyRemote(k,v);changed=true;
+      if(v===null)delete SY.synced[k];else SY.synced[k]=v;
+    });
+    SY.rev=j.rev;saveSY();
+    localStorage.setItem(K,JSON.stringify(DB));
+    setCloud('☁ ✓');
+    const a=document.activeElement;
+    if(changed&&VIEW&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))VIEW();
+  }catch(err){setCloud('☁ ✗ нет связи')}
+  syBusy=false;
+}
+setInterval(()=>{if(document.visibilityState==='visible')sync()},3000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+function cloudBar(){
+  const inp=el('input',{type:'text',placeholder:'Общий код (от 6 символов), одинаковый на всех устройствах',value:SY.code,autocapitalize:'off',autocomplete:'off'});
+  return el('div',{class:'card noprint',style:'margin-top:12px'},
+    el('div',{class:'lbl',style:'margin-top:0'},'Облако: общий список и отметки на всех устройствах'),
+    inp,
+    el('div',{class:'row',style:'margin-top:8px'},
+      el('button',{class:'go',style:'width:auto;flex:1;margin:0',onclick:()=>{
+        const c=inp.value.trim();if(c.length<6){alert('Код должен быть не короче 6 символов');return}
+        SY.code=c;SY.rev=0;SY.synced={};saveSY();sync();home()}},SY.code?'Сменить код':'Подключить'),
+      SY.code?el('button',{class:'ghost',onclick:()=>{SY.code='';SY.rev=0;SY.synced={};saveSY();setCloud('');home()}},'Отключить'):null),
+    el('p',{class:'lbl'},'Код — как пароль: по нему открывается список с именами. Введи один и тот же код на компе и планшете.'));
+}
+if(SY.code)setTimeout(sync,300);
+
 /* ===== Экран 1: выбор ===== */
 let sel={name:'',kup:null,q:''};
 function home(){
+  VIEW=home;
   $('#ttl').textContent='Экзамен на пояс';$('#hb').hidden=true;
   app.replaceChildren();
   const list=el('div',{class:'list'});
@@ -200,7 +287,7 @@ function home(){
       el('div',{class:'lbl'},'2. На какой пояс сдаёт (куп)'),kb,
       el('div',{class:'lbl'},'Требования'),
       el('div',{},sel.kup?BLOCKS[blockOf(sel.kup)].title:'выберите куп'),info,add,go),
-    groupBar(),
+    groupBar(),cloudBar(),
     el('div',{class:'row noprint',style:null},
       el('div',{class:'lbl'},'Сохранённые экзамены'),),
     savedList(),
@@ -250,6 +337,7 @@ function openExam(name,kup){
   exam(DB.exams[key]);
 }
 function exam(e){
+  VIEW=()=>{if(DB.exams[exKey(e.name,e.kup)]===e)exam(e);else home()};
   $('#ttl').textContent=e.name+' → '+e.kup+' куп';$('#hb').hidden=false;$('#hb').onclick=()=>{home()};
   app.replaceChildren();
   const secs=sectionsFor(e.kup);
@@ -286,6 +374,7 @@ function exam(e){
 /* ===== Групповой режим ===== */
 let GF=0; // фильтр по куп (0 — все)
 function group(){
+  VIEW=group;
   const all=Object.values(DB.exams).filter(e=>e.date===GD);
   $('#ttl').textContent='Группа · '+GD+' · '+all.length+' чел.';$('#hb').hidden=false;$('#hb').onclick=home;
   app.replaceChildren();
@@ -343,6 +432,7 @@ function summaryText(e){
   return lines.join('\n');
 }
 function result(e){
+  VIEW=null;
   app.replaceChildren();$('#ttl').textContent='Итог: '+e.name;$('#hb').onclick=()=>exam(e);
   const txt=summaryText(e);
   app.append(el('div',{class:'card res'},el('pre',{},txt)),
