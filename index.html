@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#c01e12">
+<title>Jitae · Экзамен на пояс</title>
+<style>
+:root{--red:#c01e12;--ink:#121212;--bg:#f4f2ef;--card:#fff;--line:#ddd8d2;--mut:#6b6560;
+--g:#1f8a4c;--y:#d99a00;--b:#c01e12}
+@media (prefers-color-scheme:dark){:root{--ink:#f2efeb;--bg:#121212;--card:#1d1d1d;--line:#333;--mut:#a09a94}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:16px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--red);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;flex:1}
+header button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:15px}
+main{padding:16px;max-width:1500px;margin:0 auto}
+button{font:inherit;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+input[type=text],input[type=search],textarea,input[type=date]{width:100%;font:inherit;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.lbl{font-size:13px;color:var(--mut);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:10px;max-height:46vh;overflow:auto}
+.pick{text-align:left;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:52px}
+.pick small{display:block;color:var(--mut)}
+.pick.on{border-color:var(--red);box-shadow:0 0 0 2px var(--red) inset}
+.kups{display:grid;grid-template-columns:repeat(9,1fr);gap:8px}
+.kups button{padding:16px 0;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:20px;font-weight:700}
+.kups button.on{background:var(--red);color:#fff;border-color:var(--red)}
+.go{width:100%;margin-top:18px;padding:18px;border:0;border-radius:14px;background:var(--red);color:#fff;font-size:19px;font-weight:700}
+.go:disabled{opacity:.35}
+.ghost{padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line);color:var(--ink)}
+/* экзамен */
+.bar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.bar h2{margin:0;font-size:22px;flex:1;min-width:200px}
+.cnt{display:flex;gap:6px}
+.cnt span{padding:8px 12px;border-radius:10px;color:#fff;font-weight:700;min-width:54px;text-align:center}
+.cnt .g{background:var(--g)}.cnt .y{background:var(--y)}.cnt .b{background:var(--b)}.cnt .n{background:#777}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;align-items:start}
+.col{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.col h3{margin:0;padding:12px 14px;font-size:16px;background:var(--ink);color:var(--bg);display:flex;align-items:center;gap:8px}
+.col h3 span{flex:1}
+.col h3 button{border:0;border-radius:8px;padding:6px 10px;background:var(--g);color:#fff;font-size:13px}
+.it{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.it:first-of-type{border-top:0}
+.nm{flex:1;min-width:0}
+.nm b{display:block;font-weight:600}
+.nm i{display:block;font-style:normal;color:var(--mut);font-size:13px}
+.m{display:flex;gap:6px}
+.m button{width:54px;height:54px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--mut);font-size:24px;font-weight:700;line-height:1}
+.m button.g.on{background:var(--g);border-color:var(--g);color:#fff}
+.m button.y.on{background:var(--y);border-color:var(--y);color:#fff}
+.m button.b.on{background:var(--b);border-color:var(--b);color:#fff}
+.it.done .nm b{opacity:.9}
+.foot{margin-top:16px;display:grid;gap:10px;grid-template-columns:2fr 1fr}
+@media(max-width:700px){.kups{grid-template-columns:repeat(5,1fr)}.foot{grid-template-columns:1fr}}
+.res h3{margin:18px 0 6px}
+.res li{margin:3px 0}
+pre{white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:10px;border:1px solid var(--line)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600}
+.tabs button.on{background:var(--ink);color:var(--bg)}
+.tech{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+.tech .big{flex:1;min-width:0}
+.tech .big b{font-size:22px;display:block}
+.tech .big i{font-style:normal;color:var(--mut)}
+.tech>button{width:64px;height:64px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:26px}
+.tech select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;margin-top:6px}
+.ath{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:8px}
+.ath .it{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.ath .it .nm b{font-size:17px}
+.ath .it .nm{cursor:pointer}
+.ath .m button{width:62px;height:62px}
+.rm{border:0;background:none;color:var(--mut);font-size:20px;padding:8px}
+@media print{header,.noprint{display:none!important}body{background:#fff;color:#000}}
+</style>
+</head>
+<body>
+<header><h1 id="ttl">Экзамен на пояс</h1><button id="hb" hidden>← Назад</button></header>
+<main id="app"></main>
+
+<script>
+/* ===== Требования LTKF (belt promotion test 2023) ===== */
+// Нарастающим итогом: на выбранный куп сдаётся всё с белого пояса. [название, перевод]
+const SEC=[['stances','Стойки'],['hands','Руки'],['blocks','Блоки'],['kicks','Ноги'],['poomsae','Пхумсэ'],
+ ['hoshin','Хосинсуль'],['onestep','Одношаговый (Hanbeon)'],['step','Степ'],['theory','Теория']];
+const BLOCKS = {
+ A:{title:'10/9 куп · белый пояс',
+  stances:[['ap seogi','высокая передняя стойка'],['apkubi','стойка вперёд согнутым коленом'],['moa seogi','закрытая стойка'],
+    ['naranhi seogi','параллельная стойка'],['juchum seogi','стойка всадника']],
+  hands:[['jireugi','удар кулаком: верх/середина/низ (olgul, momtong, arae)'],['bandae jireugi','удар кулаком одноимённой рукой'],['baro jireugi','удар кулаком разноимённой рукой']],
+  blocks:[['arae makgi','нижний боковой блок'],['an makgi (momtong)','внутренний блок среднего уровня'],['olgul makgi','блок лица']],
+  kicks:[['ap chagi','удар ногой вперёд'],['ap ollyeo chagi','поднимающий удар вперёд'],['naeryeo chagi','удар вниз'],['an chagi','удар ногой вовнутрь'],['bakkat chagi','удар ногой наружу']],
+  theory:[['Что значит Taekwondo','Tae — нога, Kwon — кулак, Do — путь'],['Правила додзяна и этикет',''],
+    ['Shijak / Geuman / Keongne / Charyeot','начало / стоп / поклон / смирно'],['Eolgul / Momtong / Arae','лицо / корпус / пах']]},
+ B:{title:'8/7 куп · жёлтый пояс',
+  hands:[['sonnal anchigi','удар ребром ладони вовнутрь']],
+  blocks:[['hansonnal bakkat makgi','блок ребром ладони наружу']],
+  kicks:[['dollyo chagi','круговой удар'],['ban dollyo chagi','полукруговой удар'],['yop chagi','боковой удар']],
+  hoshin:[['захват за запястье','']],
+  onestep:[['Hanbeon 1 группа','блоки рук + удары руками']],
+  step:[['смена стойки прыжком',''],['приставной шаг вперёд и назад','']],
+  theory:[['WT / ETU / LTKF / Kukkiwon','расшифровка'],['ap / yop / dwit / dollyo','вперёд / сторона / назад / круговой'],
+    ['Pal, An Palmok, Bakkat Palmok, Sonnal, Bal','рука, предплечье, ребро ладони, стопа']]},
+ C:{title:'6/5 куп · зелёный пояс',
+  stances:[['dwigubi','стойка назад согнутым коленом'],['apkkoa seogi','передняя перекрёстная стойка'],['dwikkoa seogi','задняя перекрёстная стойка']],
+  hands:[['pyeonsonkkeut jireugi','удар «копьё»'],['jebi-poom mok-chigi','удар в шею «хвост ласточки»'],['palkup pyojeok chigi','удар локтем в цель'],['mejumoek naeryeo chigi','удар «молот»']],
+  blocks:[['sonnal geodeureo bakkat makgi','блок наружу ребром ладони с поддержкой'],['bakkat makgi (olgul, momtong)','блок наружу, верх и середина']],
+  kicks:[['mireo chagi','толкающий удар'],['bitureo chagi','удар наружу'],['dwi chagi','удар назад']],
+  hoshin:[['захват за рукав',''],['захват за плечо(и)','']],
+  onestep:[['Hanbeon 2 группа','блоки рук + удары ногами']],
+  step:[['степ шагом вперёд, назад','']],
+  theory:[['Счёт 1–10','hanna, dool, set, net, daseot, yeoseot, ilgop, yeodeol, ahop, yeol']]},
+ D:{title:'4/3 куп · синий пояс',
+  stances:[['beom seogi','стойка тигра']],
+  hands:[['palkup chigi (dollyo, ollyo, dwi, yop)','удар локтем'],['yop jireugi','удар кулаком в сторону'],['sewo jireugi','удар вертикальным кулаком'],['jeotyeo jireugi','удар перевёрнутым кулаком']],
+  blocks:[['batangson an makgi','блок ладонью вовнутрь'],['kawi makgi','блок «ножницы»'],['bitureo olgul makgi','блок наружу скручиванием']],
+  kicks:[['twio ap chagi','удар вперёд в прыжке'],['huryeo chagi','сметающий удар'],['pyojeok chagi','удар в цель']],
+  hoshin:[['захват за плечи сзади',''],['захват за локти сзади',''],['захват за пояс','']],
+  onestep:[['Hanbeon 3 группа','блоки ногами + удары ногами']],
+  step:[['оборотный шаг вперёд, назад',''],['шаг с поднятым коленом вперёд, назад','']],
+  theory:[['Deuk jum / Gam jum','очко / штрафное очко'],['Kalyo / Keysok / Shigan / Twio','разними / продолжай / время / прыжок'],
+    ['Жизненные точки: Injung, Myeongchi, Sat','под носом, солнечное сплетение, пах']]},
+ E:{title:'2/1 куп · красный пояс',
+  hands:[['dangkyo teok jireugi','удар кулаком с подтягиванием']],
+  blocks:[['geodeureo makgi','блок с поддержкой'],['oesanteul makgi','блок «склон горы»']],
+  kicks:[['dwihuryeo chagi','сметающий удар с поворотом'],['twio yop chagi','боковой в прыжке'],['twio dollyo chagi','круговой в прыжке'],
+    ['momdollyo (yop/huryeo/nakka) chagi','удары с поворотом'],['twio bakkuwo ap chagi','вперёд в прыжке со сменой ног'],
+    ['dubal dangseong ap chagi','двойной удар вперёд в прыжке'],['Базовые комбинации ногами',''],['Кёруги: комбинации ногами','']],
+  hoshin:[['против ножа',''],['против палки','']],
+  onestep:[['Hanbeon 4 группа','блоки + удары в прыжке']],
+  step:[['степ-комбинации в разных направлениях','']],
+  theory:[['Части тела: Palkup, Dari, Meorup, Meori, Mok, Teok, Ko, Noon, Ip','локоть, нога, колено, голова, шея, подбородок, нос, глаз, рот'],
+    ['Junbi: gibon, kyopson, tongmilgi, bo jumeok, kyorugi','виды стоек готовности']]},
+};
+const KUPS=[9,8,7,6,5,4,3,2,1];
+const blockOf=k=>k==9?'A':k>=7?'B':k>=5?'C':k>=3?'D':'E';
+
+function poomsaeFor(kup){
+  const n=Math.min(10-kup,8),out=[];
+  for(let i=1;i<=n;i++)out.push({id:'P'+i,ko:'Taegeuk '+i+' jang',ru:(10-i)+' куп'});
+  if(kup===1)out.push({id:'P0',ko:'Taegeuk 1–8 jang',ru:'все подряд'});
+  return out;
+}
+// Все разделы и техники для выбранного купа: с белого пояса до него включительно
+function sectionsFor(kup){
+  const upto='ABCDE'.slice(0,'ABCDE'.indexOf(blockOf(kup))+1).split('');
+  return SEC.map(([key,title])=>{
+    let items=[];
+    if(key==='poomsae')items=poomsaeFor(kup);
+    else upto.forEach(b=>(BLOCKS[b][key]||[]).forEach((it,ii)=>items.push({id:b+'.'+key+'.'+ii,ko:it[0],ru:it[1]})));
+    return {id:key,title,items};
+  }).filter(s=>s.items.length);
+}
+
+/* ===== Хранилище ===== */
+const K='jitae-exam-v1';
+let DB=load();
+function load(){try{return Object.assign({roster:[],exams:{}},JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){return {roster:[],exams:{}}}}
+function save(){localStorage.setItem(K,JSON.stringify(DB))}
+const $=s=>document.querySelector(s), app=$('#app');
+const el=(t,a={},...ch)=>{const e=document.createElement(t);for(const k in a){if(k==='class')e.className=a[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),a[k]);else if(a[k]!==false&&a[k]!==null)e.setAttribute(k,a[k])}
+  for(const c of ch.flat())if(c!=null)e.append(c.nodeType?c:document.createTextNode(c));return e};
+const today=()=>new Date().toISOString().slice(0,10);
+const exKey=(n,k)=>n+'|'+k;
+
+/* ===== Экран 1: выбор ===== */
+let sel={name:'',kup:null,q:''};
+function home(){
+  $('#ttl').textContent='Экзамен на пояс';$('#hb').hidden=true;
+  app.replaceChildren();
+  const list=el('div',{class:'list'});
+  const draw=()=>{
+    const q=sel.q.trim().toLowerCase();
+    const found=DB.roster.filter(r=>!q||r.name.toLowerCase().includes(q)).slice(0,60);
+    list.replaceChildren(...found.map(r=>el('button',{class:'pick'+(sel.name===r.name?' on':''),onclick:()=>{sel.name=r.name;draw();upd()}},
+      r.name,r.birth?el('small',{},r.birth):null)));
+    if(q&&!DB.roster.some(r=>r.name.toLowerCase()===q))
+      list.prepend(el('button',{class:'pick',onclick:()=>{const n=sel.q.trim();DB.roster.push({name:n,birth:''});DB.roster.sort((a,b)=>a.name.localeCompare(b.name));save();sel.name=n;sel.q='';home()}},
+        '+ Добавить «'+sel.q.trim()+'»'));
+    if(!DB.roster.length&&!q)list.replaceChildren(el('p',{},'Список клуба пуст. Загрузите CSV кнопкой ниже или введите имя и добавьте вручную.'));
+  };
+  const search=el('input',{type:'search',placeholder:'Найти спортсмена…',value:sel.q,oninput:e=>{sel.q=e.target.value;draw()}});
+  const kb=el('div',{class:'kups'},KUPS.map(k=>el('button',{class:sel.kup===k?'on':'',onclick:()=>{sel.kup=k;home()}},k)));
+  const go=el('button',{class:'go',onclick:()=>openExam(sel.name,sel.kup)},'Начать экзамен');
+  const add=el('button',{class:'ghost',style:null,onclick:()=>{const k=exKey(sel.name,sel.kup);if(!DB.exams[k])DB.exams[k]={name:sel.name,kup:sel.kup,date:GD,marks:{},note:'',updated:Date.now()};save();sel.name='';home()}},'+ Добавить в группу и выбрать следующего');
+  const info=el('div',{class:'lbl'});
+  function upd(){
+    go.disabled=add.disabled=!(sel.name&&sel.kup);
+    info.textContent=sel.name?('Выбран: '+sel.name+(sel.kup?' → '+sel.kup+' куп':'')):'';
+    go.textContent=sel.name&&sel.kup&&DB.exams[exKey(sel.name,sel.kup)]?'Продолжить экзамен':'Начать экзамен';
+  }
+  const csv=el('input',{type:'file',accept:'.csv,text/csv,text/plain',hidden:true,onchange:importCsv});
+  app.append(
+    el('div',{class:'card'},
+      el('div',{class:'lbl',style:null},'1. Спортсмен'),search,list,
+      el('div',{class:'lbl'},'2. На какой пояс сдаёт (куп)'),kb,
+      el('div',{class:'lbl'},'Требования'),
+      el('div',{},sel.kup?BLOCKS[blockOf(sel.kup)].title:'выберите куп'),info,add,go),
+    groupBar(),
+    el('div',{class:'row noprint',style:null},
+      el('div',{class:'lbl'},'Сохранённые экзамены'),),
+    savedList(),
+    el('div',{class:'row noprint'},
+      el('button',{class:'ghost',onclick:()=>csv.click()},'Загрузить список клуба (CSV)'),
+      el('button',{class:'ghost',onclick:exportAll},'Скачать все результаты (CSV)'),csv),
+    el('p',{class:'lbl'},'Список клуба хранится только на этом устройстве, на сайт не отправляется.'));
+  draw();upd();
+}
+let GD=today(), GB=null, GI=0;
+function groupBar(){
+  const n=Object.values(DB.exams).filter(e=>e.date===GD).length;
+  return el('div',{class:'card noprint',style:'margin-top:12px'},
+    el('div',{class:'lbl',style:'margin-top:0'},'Групповой режим: вся группа по одной технике (без ограничения по числу людей)'),
+    el('div',{class:'row'},
+      el('input',{type:'date',value:GD,style:'width:auto',onchange:e=>{GD=e.target.value||today();GB=null;GI=0;home()}}),
+      el('button',{class:'go',style:'width:auto;flex:1;margin:0',disabled:n?false:'disabled',onclick:()=>group()},'Открыть группу ('+n+' чел.)')));
+}
+function savedList(){
+  const ex=Object.values(DB.exams).sort((a,b)=>b.updated-a.updated);
+  if(!ex.length)return el('p',{},'Пока пусто.');
+  return el('div',{class:'list'},ex.map(e=>{const c=counts(e);return el('button',{class:'pick',onclick:()=>openExam(e.name,e.kup)},
+    e.name,el('small',{},e.kup+' куп · '+e.date+' · ✓'+c.g+' ~'+c.y+' ✗'+c.b+(c.n?' · не отмечено '+c.n:'')))}));
+}
+function importCsv(ev){
+  const f=ev.target.files[0];if(!f)return;
+  f.text().then(t=>{
+    const rows=t.replace(/^﻿/,'').split(/\r?\n/).slice(1).map(l=>l.split(';')).filter(r=>r[0]&&r[0].trim());
+    const have=new Set(DB.roster.map(r=>r.name));
+    rows.forEach(r=>{const n=r[0].trim();if(!have.has(n)){DB.roster.push({name:n,birth:(r[1]||'').trim()});have.add(n)}});
+    DB.roster.sort((a,b)=>a.name.localeCompare(b.name));save();home();
+  });
+}
+
+/* ===== Экран 2: экзамен ===== */
+function counts(e){
+  const secs=sectionsFor(e.kup);let g=0,y=0,b=0,n=0;
+  secs.forEach(s=>s.items.forEach(i=>{const m=e.marks[i.id];if(m==='g')g++;else if(m==='y')y++;else if(m==='b')b++;else n++}));
+  return {g,y,b,n};
+}
+function openExam(name,kup){
+  const key=exKey(name,kup);
+  if(!DB.exams[key]){DB.exams[key]={name,kup,date:today(),marks:{},note:'',updated:Date.now()};save()}
+  exam(DB.exams[key]);
+}
+function exam(e){
+  $('#ttl').textContent=e.name+' → '+e.kup+' куп';$('#hb').hidden=false;$('#hb').onclick=()=>{home()};
+  app.replaceChildren();
+  const secs=sectionsFor(e.kup);
+  const cg=el('span',{class:'g'}),cy=el('span',{class:'y'}),cb=el('span',{class:'b'}),cn=el('span',{class:'n'});
+  const refresh=()=>{const c=counts(e);cg.textContent='✓ '+c.g;cy.textContent='~ '+c.y;cb.textContent='✗ '+c.b;cn.textContent='… '+c.n};
+  const set=(id,v,row)=>{
+    if(e.marks[id]===v)delete e.marks[id];else e.marks[id]=v;
+    e.updated=Date.now();save();paint(row,id);refresh();
+  };
+  const paint=(row,id)=>{const v=e.marks[id];row.classList.toggle('done',!!v);
+    row.querySelectorAll('.m button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))};
+  const cols=el('div',{class:'cols'},secs.map(s=>{
+    const rows=s.items.map(it=>{
+      const row=el('div',{class:'it'},
+        el('div',{class:'nm'},el('b',{},it.ko||it.ru),it.ko&&it.ru?el('i',{},it.ru):null),
+        el('div',{class:'m'},
+          [['g','✓'],['y','~'],['b','✗']].map(([v,t])=>el('button',{class:v,'data-v':v,'aria-label':{g:'хорошо',y:'средне',b:'плохо'}[v],onclick:()=>set(it.id,v,row)},t))));
+      paint(row,it.id);return row;
+    });
+    return el('div',{class:'col'},
+      el('h3',{},el('span',{},s.title),el('button',{onclick:()=>{s.items.forEach(i=>e.marks[i.id]='g');e.updated=Date.now();save();exam(e)}},'всё ✓')),
+      rows);
+  }));
+  const note=el('textarea',{rows:3,placeholder:'Заметка по спортсмену…',oninput:ev=>{e.note=ev.target.value;e.updated=Date.now();save()}});note.value=e.note||'';
+  const date=el('input',{type:'date',value:e.date,onchange:ev=>{e.date=ev.target.value;save()}});
+  app.append(
+    el('div',{class:'bar'},el('h2',{},'Вся техника до '+e.kup+' куп (с белого пояса)'),el('div',{class:'cnt'},cg,cy,cb,cn)),
+    cols,
+    el('div',{class:'foot'},note,date),
+    el('button',{class:'go',onclick:()=>result(e)},'Итог'));
+  refresh();
+}
+
+/* ===== Групповой режим ===== */
+let GF=0; // фильтр по куп (0 — все)
+function group(){
+  const all=Object.values(DB.exams).filter(e=>e.date===GD);
+  $('#ttl').textContent='Группа · '+GD+' · '+all.length+' чел.';$('#hb').hidden=false;$('#hb').onclick=home;
+  app.replaceChildren();
+  if(!all.length){home();return}
+  const kupsAll=[...new Set(all.map(e=>e.kup))].sort((a,b)=>b-a);
+  if(GF&&!kupsAll.includes(GF))GF=0;
+  const ex=all.filter(e=>!GF||e.kup===GF);
+  // объединённый список техник: разделы по порядку, техники без повторов
+  const L=[],seen=new Set();
+  SEC.forEach(([key,title])=>ex.forEach(e=>{const s=sectionsFor(e.kup).find(x=>x.id===key);
+    if(s)s.items.forEach(i=>{if(!seen.has(i.id)){seen.add(i.id);L.push({sec:title,...i})}})}));
+  // порядок внутри раздела: по id блока, пхумсэ — по номеру
+  const so=Object.fromEntries(SEC.map(([k],i)=>[k,i]));
+  L.sort((a,b)=>so[a.id.split('.')[1]||'poomsae']-so[b.id.split('.')[1]||'poomsae']||(a.id.replace('P0','P9')<b.id.replace('P0','P9')?-1:1));
+  GI=Math.min(Math.max(GI,0),L.length-1);
+  const it=L[GI];
+  const has=e=>sectionsFor(e.kup).some(s=>s.items.some(i=>i.id===it.id));
+  const people=ex.filter(has).sort((a,b)=>a.name.localeCompare(b.name));
+  const go=d=>{GI+=d;group()};
+  const sel=el('select',{onchange:e=>{GI=+e.target.value;group()}},
+    L.map((x,i)=>el('option',{value:i,selected:i===GI?'selected':null},x.sec+' · '+(x.ko||x.ru))));
+  const cnt=el('div',{class:'lbl',style:'margin:0'});
+  const paint=(row,e)=>{const v=e.marks[it.id];row.classList.toggle('done',!!v);row.querySelectorAll('.m button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))};
+  const upd=()=>{cnt.textContent='Отмечено: '+people.filter(e=>e.marks[it.id]).length+' из '+people.length};
+  const rows=people.map(e=>{
+    const row=el('div',{class:'it'},
+      el('div',{class:'nm',onclick:()=>exam(e)},el('b',{},e.name),el('i',{},e.kup+' куп')),
+      el('div',{class:'m'},[['g','✓'],['y','~'],['b','✗']].map(([v,t])=>el('button',{class:v,'data-v':v,onclick:()=>{
+        if(e.marks[it.id]===v)delete e.marks[it.id];else e.marks[it.id]=v;e.updated=Date.now();save();paint(row,e);upd()}},t))));
+    paint(row,e);return row;
+  });
+  app.append(
+    el('div',{class:'tabs'},[['Все',0],...kupsAll.map(k=>[k+' куп',k])].map(([t,k])=>el('button',{class:k===GF?'on':'',onclick:()=>{GF=k;GI=0;group()}},t))),
+    el('div',{class:'tech'},
+      el('button',{onclick:()=>go(-1),disabled:GI===0?'disabled':null},'‹'),
+      el('div',{class:'big'},el('b',{},it.ko||it.ru),el('i',{},(it.ko&&it.ru?it.ru+' · ':'')+it.sec+' · '+(GI+1)+'/'+L.length),sel),
+      el('button',{onclick:()=>go(1),disabled:GI===L.length-1?'disabled':null},'›')),
+    el('div',{class:'row',style:'margin-bottom:10px'},cnt,
+      el('button',{class:'ghost',style:'margin-left:auto',onclick:()=>{people.forEach(x=>{if(!x.marks[it.id])x.marks[it.id]='g';x.updated=Date.now()});save();group()}},'Неотмеченным ✓')),
+    el('div',{class:'ath'},rows),
+    el('button',{class:'go',onclick:()=>go(1),disabled:GI===L.length-1?'disabled':null},'Следующая техника ›'));
+  upd();
+}
+
+/* ===== Итог ===== */
+function summaryText(e){
+  const secs=sectionsFor(e.kup),c=counts(e);
+  const lines=[`${e.name} — на ${e.kup} куп, ${e.date}`,`Хорошо: ${c.g}, средне: ${c.y}, плохо: ${c.b}, не отмечено: ${c.n}`];
+  const grp={b:'Плохо',y:'Средне',n:'Не отмечено'};
+  for(const v of ['b','y','n']){
+    const out=[];secs.forEach(s=>s.items.forEach(i=>{const m=e.marks[i.id]||'n';if(m===v)out.push(s.title+': '+[i.ko,i.ru].filter(Boolean).join(' — '))}));
+    if(out.length)lines.push('',grp[v]+':',...out.map(x=>'• '+x));
+  }
+  if(e.note)lines.push('','Заметка: '+e.note);
+  return lines.join('\n');
+}
+function result(e){
+  app.replaceChildren();$('#ttl').textContent='Итог: '+e.name;$('#hb').onclick=()=>exam(e);
+  const txt=summaryText(e);
+  app.append(el('div',{class:'card res'},el('pre',{},txt)),
+    el('div',{class:'row noprint',style:null},
+      el('button',{class:'ghost',onclick:()=>navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>alert('Скопировано'))},'Копировать'),
+      el('button',{class:'ghost',onclick:()=>print()},'Печать'),
+      el('button',{class:'ghost',onclick:()=>{if(confirm('Удалить этот экзамен?')){delete DB.exams[exKey(e.name,e.kup)];save();home()}}},'Удалить')));
+}
+function exportAll(){
+  const rows=[['ФИО','куп','дата','раздел','техника','оценка']];
+  const w={g:'хорошо',y:'средне',b:'плохо'};
+  Object.values(DB.exams).forEach(e=>sectionsFor(e.kup).forEach(s=>s.items.forEach(i=>
+    rows.push([e.name,e.kup,e.date,s.title,[i.ko,i.ru].filter(Boolean).join(' — '),w[e.marks[i.id]]||''] ))));
+  const csv='﻿'+rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');
+  const a=el('a',{href:URL.createObjectURL(new Blob([csv],{type:'text/csv'})),download:'exam-'+today()+'.csv'});
+  document.body.append(a);a.click();a.remove();
+}
+home();
+</script>
+</body>
+</html>
