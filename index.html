@@ -84,7 +84,15 @@ select{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);b
 .tbl{width:100%;border-collapse:collapse;margin-top:8px}
 .tbl th,.tbl td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line)}
 .tbl tr.ok td:last-child{color:var(--g);font-weight:700}.tbl tr.no td:last-child{color:var(--b);font-weight:700}
-@media print{header,.noprint{display:none!important}body{background:#fff;color:#000}}
+td.ac,span.ac{text-align:center;font-weight:700;white-space:nowrap}
+.cg{background:#1f8a4c;color:#fff}.cy{background:#f2c230;color:#111}.cb{background:#c01e12;color:#fff}
+.ann td.ac{font-size:17px;padding:10px 8px}
+.ann .nmc{font-weight:700;font-size:17px}
+.ann .weak{font-size:13px;color:var(--mut)}
+.ann .wb{color:var(--b);font-weight:600}.ann .wy{color:#a87c00;font-weight:600}
+.legend{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.legend .ac{padding:8px 12px;border-radius:8px}.legend .lg{color:var(--mut);font-size:13px}
+@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}header,.noprint{display:none!important}body{background:#fff;color:#000}}
 </style>
 </head>
 <body>
@@ -386,6 +394,7 @@ function groupBar(){
     el('div',{class:'lbl',style:'margin-top:0'},'Групповой режим: все по одной технике'),
     el('div',{class:'row'},
       el('button',{class:'go',style:'width:auto;flex:1;margin:0',disabled:n?false:'disabled',onclick:()=>group()},'Открыть ('+n+' чел.)'),
+      el('button',{class:'ghost',disabled:n?false:'disabled',onclick:()=>{GG='';announce(sessEx(),DB.sessions[CS].name)}},'Результаты'),
       el('button',{class:'ghost',disabled:n?false:'disabled',onclick:()=>{GG='';groupResults(sessEx(),DB.sessions[CS].name)}},'Итоги')));
 }
 function delExam(e,ask){
@@ -525,10 +534,57 @@ function group(){
     el('div',{class:'ath'},rows),
     el('button',{class:'go',onclick:()=>go(1),disabled:GI===L.length-1?'disabled':null},'Следующая техника ›'),
     el('div',{class:'row',style:'margin-top:12px'},
+      el('button',{class:'ghost',onclick:()=>announce(pool,DB.sessions[CS].name+(GG?' · '+GG:''))},'Результаты для объявления'),
       el('button',{class:'ghost',onclick:()=>groupResults(pool,DB.sessions[CS].name+(GG?' · '+GG:''))},'Итоги'),
       el('button',{class:'ghost',onclick:()=>delGroup(pool,GG?'группу «'+GG+'»':'всех участников экзамена')},GG?'Удалить эту группу':'Удалить всех')));
   if(SELMODE)selInfo();
   upd();
+}
+
+/* ===== Результаты для объявления ===== */
+function announce(list,title){
+  VIEW=null;
+  $('#ttl').textContent='Результаты · '+title;$('#hb').hidden=false;$('#hb').onclick=()=>group();
+  app.replaceChildren();
+  // по каждому человеку и разделу: сколько хорошо / средне / плохо (неотмеченное не считаем)
+  const people=list.slice().sort((a,b)=>b.kup===a.kup?a.name.localeCompare(b.name):a.kup-b.kup).map(e=>{
+    const per={},weak=[];
+    sectionsFor(e.kup).forEach(sec=>{
+      const c={g:0,y:0,b:0};
+      sec.items.forEach(i=>{const m=e.marks[i.id];if(m){c[m]++;if(m!=='g')weak.push({m,t:i.ko||i.ru,sec:sec.title})}});
+      if(c.g+c.y+c.b)per[sec.id]=c;
+    });
+    return {e,per,weak};
+  }).filter(r=>Object.keys(r.per).length);
+  const cols=SEC.filter(([k])=>people.some(r=>r.per[k]));
+  if(!people.length){app.append(el('div',{class:'card'},'Пока нет ни одной отметки.'));return}
+  const cell=(c)=>{
+    if(!c)return el('td',{});
+    const cls=c.b?'cb':c.y?'cy':'cg';
+    const t=[c.g?'✓'+c.g:'',c.y?'~'+c.y:'',c.b?'✗'+c.b:''].filter(Boolean).join(' ');
+    return el('td',{class:'ac '+cls},t);
+  };
+  const tbl=el('table',{class:'tbl ann'},
+    el('tr',{},[el('th',{},'Спортсмен'),el('th',{},'Куп'),...cols.map(([k,t])=>el('th',{},t)),el('th',{},'Что подтянуть')]),
+    people.map(r=>el('tr',{},
+      el('td',{class:'nmc'},r.e.name),el('td',{},r.e.kup),
+      cols.map(([k])=>cell(r.per[k])),
+      el('td',{class:'weak'},r.weak.sort((a,b)=>a.m<b.m?1:-1).map(w=>el('span',{class:w.m==='b'?'wb':'wy'},w.t)).reduce((acc,x,i)=>i?[...acc,', ',x]:[x],[])))));
+  const csv='\uFEFF'+[['ФИО','куп','группа','раздел','хорошо','средне','плохо']].concat(
+    people.flatMap(r=>cols.filter(([k])=>r.per[k]).map(([k,t])=>[r.e.name,r.e.kup,r.e.grp||'',t,r.per[k].g,r.per[k].y,r.per[k].b])))
+    .map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');
+  app.append(
+    el('div',{class:'card res'},
+      el('h3',{style:'margin-top:0'},title+' · '+sessDate(people[0].e)),
+      el('div',{class:'legend'},
+        el('span',{class:'ac cg'},'зелёный — хорошо'),
+        el('span',{class:'ac cy'},'жёлтый — надо подучить'),
+        el('span',{class:'ac cb'},'красный — плохо'),
+        el('span',{class:'lg'},'В клетке: сколько техник каждой оценки. Цвет — по худшей. Неотмеченное не показано.')),
+      tbl),
+    el('div',{class:'row noprint',style:'margin-top:12px'},
+      el('button',{class:'ghost',onclick:()=>print()},'Печать / PDF'),
+      el('button',{class:'ghost',onclick:()=>{const a=el('a',{href:URL.createObjectURL(new Blob([csv],{type:'text/csv'})),download:'results-'+today()+'.csv'});document.body.append(a);a.click();a.remove()}},'Скачать CSV')));
 }
 
 /* ===== Итоги группы ===== */
