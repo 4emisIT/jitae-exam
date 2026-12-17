@@ -25,7 +25,7 @@ input[type=text],input[type=search],textarea,input[type=date]{width:100%;font:in
 .pick{text-align:left;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:52px}
 .pick small{display:block;color:var(--mut)}
 .pick.on{border-color:var(--red);box-shadow:0 0 0 2px var(--red) inset}
-.kups{display:grid;grid-template-columns:repeat(9,1fr);gap:8px}
+.kups{display:grid;grid-template-columns:repeat(10,1fr);gap:8px}
 .kups button{padding:16px 0;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:20px;font-weight:700}
 .kups button.on{background:var(--red);color:#fff;border-color:var(--red)}
 .go{width:100%;margin-top:18px;padding:18px;border:0;border-radius:14px;background:var(--red);color:#fff;font-size:19px;font-weight:700}
@@ -153,8 +153,8 @@ const BLOCKS = {
   theory:[['Части тела: Palkup, Dari, Meorup, Meori, Mok, Teok, Ko, Noon, Ip','локоть, нога, колено, голова, шея, подбородок, нос, глаз, рот'],
     ['Junbi: gibon, kyopson, tongmilgi, bo jumeok, kyorugi','виды стоек готовности']]},
 };
-const KUPS=[9,8,7,6,5,4,3,2,1];
-const blockOf=k=>k==9?'A':k>=7?'B':k>=5?'C':k>=3?'D':'E';
+const KUPS=[10,9,8,7,6,5,4,3,2,1];
+const blockOf=k=>k>=9?'A':k>=7?'B':k>=5?'C':k>=3?'D':'E';
 
 function poomsaeFor(kup){
   const n=Math.min(10-kup,8),out=[];
