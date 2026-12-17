@@ -229,6 +229,19 @@ const sessName=e=>(DB.sessions[e.ses]||{}).name||'';
 const newExam=(name,kup)=>({name,kup,ses:CS,grp:CG,marks:{},note:'',updated:Date.now()});
 
 /* ===== Облако: общая работа с нескольких устройств ===== */
+const APP_V=3, APP_LABEL='версия 3 · 17.12';
+/* Локальные копии: защита от потери данных (в том числе из-за ошибок синхронизации) */
+const BK='jitae-exam-bak';
+function snaps(){try{return JSON.parse(localStorage.getItem(BK)||'[]')}catch(e){return []}}
+function snap(reason){
+  if(!Object.keys(DB.exams).length)return;
+  let a=snaps();
+  const cur=JSON.stringify(DB);
+  if(a.length&&a[a.length-1].db===cur)return;
+  a.push({t:Date.now(),reason,db:cur});a=a.slice(-6);
+  for(;;){try{localStorage.setItem(BK,JSON.stringify(a));return}catch(e){if(a.length<=1)return;a.shift()}}
+}
+setInterval(()=>snap('авто'),5*60*1000);
 const DEFAULT_API='https://jitae-exam.jitae.workers.dev';
 const SK='jitae-exam-sync';
 let VIEW=null;
@@ -285,10 +298,22 @@ async function sync(){
     const cur=flat(),ch={};
     for(const k in cur)if(cur[k]!==SY.synced[k])ch[k]=cur[k];
     for(const k in SY.synced)if(!(k in cur))ch[k]=null;
+    // защита: много удалений разом — не отправлять молча
+    const dels=Object.keys(ch).filter(k=>ch[k]===null&&/^[smx]\t/.test(k));
+    if(dels.length>15&&!SY.allowMass){
+      snap('до массового удаления');
+      const ok=confirm('Это устройство хочет удалить из облака '+dels.length+' записей (экзамены или отметки) — на всех устройствах сразу.\n\nОК — удалить.\nОтмена — НЕ удалять и вернуть данные из облака сюда.');
+      if(!ok){dels.forEach(k=>delete SY.synced[k]);SY.rev=0;saveSY();syBusy=false;setCloud('☁ …');kick();return}
+    }
     const r=await fetch(SY.api+'/sync',{method:'POST',headers:{'content-type':'application/json','x-code':SY.code},
-      body:JSON.stringify({since:SY.rev,changes:ch})});
+      body:JSON.stringify({v:APP_V,since:SY.rev,changes:ch})});
+    if(r.status===426){setCloud('☁ ⚠ обнови страницу');if(!SY.warned){SY.warned=1;alert('Сервер просит новую версию страницы. Закрой вкладку и открой страницу заново (на планшете — удали значок с экрана «Домой» и добавь снова).')}syBusy=false;return}
     if(!r.ok)throw new Error(r.status);
     const j=await r.json();
+    SY.allowMass=false;
+    if(j.rev<SY.rev){ // облако откатили назад — забираем всё заново
+      SY.rev=0;saveSY();syBusy=false;kick();return}
+    if(j.changes.filter(c=>c[1]===null&&!(c[0] in ch)).length>10)snap('до чужого удаления');
     let changed=false;
     for(const k in ch){if(ch[k]===null)delete SY.synced[k];else SY.synced[k]=ch[k]}
     j.changes.forEach(([k,v])=>{
@@ -306,6 +331,18 @@ async function sync(){
 }
 setInterval(()=>{if(document.visibilityState==='visible')sync()},3000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+async function restoreCloud(){
+  const m=+$('#rbmin').value;
+  if(!confirm('Откатить облако на '+$('#rbmin').selectedOptions[0].textContent+' назад? Всё, что изменено позже, в облаке пропадёт.'))return;
+  snap('до отката облака');
+  try{
+    const r=await fetch(SY.api+'/sync',{method:'POST',headers:{'content-type':'application/json','x-code':SY.code},body:JSON.stringify({v:APP_V,action:'restore',minutes:m})});
+    if(r.status===500){const j=await r.json();alert('Не получилось: '+(j.msg||'ошибка'));return}
+  }catch(e){}
+  await new Promise(r=>setTimeout(r,2500));
+  SY.rev=0;SY.synced={};saveSY();await sync();home();
+  alert('Готово: данные из облака заново загружены на это устройство. На других устройствах обнови страницу.');
+}
 function cloudBar(){
   const inp=el('input',{type:'text',placeholder:'Общий код (от 6 символов), одинаковый на всех устройствах',value:SY.code,autocapitalize:'off',autocomplete:'off'});
   return el('div',{class:'card noprint',style:'margin-top:12px'},
@@ -316,7 +353,12 @@ function cloudBar(){
         const c=inp.value.trim();if(c.length<6){alert('Код должен быть не короче 6 символов');return}
         SY.code=c;SY.rev=0;SY.synced={};saveSY();sync();home()}},SY.code?'Сменить код':'Подключить'),
       SY.code?el('button',{class:'ghost',onclick:()=>{SY.code='';SY.rev=0;SY.synced={};saveSY();setCloud('');home()}},'Отключить'):null),
-    el('p',{class:'lbl'},'Код — как пароль: по нему открывается список с именами. Введи один и тот же код на компе и планшете.'));
+    el('p',{class:'lbl'},'Код — как пароль: по нему открывается список с именами. Введи один и тот же код на компе и планшете.'),
+    SY.code?el('div',{class:'row',style:'margin-top:6px'},
+      el('select',{id:'rbmin',style:'width:auto'},[[10,'10 минут'],[30,'30 минут'],[60,'1 час'],[180,'3 часа'],[1440,'сутки']].map(([m,t])=>el('option',{value:m},t))),
+      el('button',{class:'ghost',onclick:restoreCloud},'Откатить облако назад')):null,
+    el('p',{class:'lbl'},'Откат возвращает ВСЕ данные облака в состояние за выбранное время назад. Всё, что менялось позже, пропадёт.'),
+    el('p',{class:'lbl'},APP_LABEL));
 }
 if(SY.code)setTimeout(sync,300);
 
@@ -356,7 +398,7 @@ function home(){
       el('div',{class:'lbl'},'2. На какой пояс сдаёт (куп)'),kb,
       el('div',{class:'lbl'},'Требования'),
       el('div',{},sel.kup?BLOCKS[blockOf(sel.kup)].title:'выберите куп'),info,add,go),
-    groupBar(),cloudBar(),
+    groupBar(),cloudBar(),backupsCard(),
     el('div',{class:'row noprint'},
       el('button',{class:'ghost',onclick:()=>csv.click()},'Загрузить список клуба (CSV)'),
       el('button',{class:'ghost',onclick:exportAll},'Скачать все результаты (CSV)'),csv),
@@ -365,6 +407,18 @@ function home(){
       el('button',{class:'ghost',onclick:()=>bk.click()},'Загрузить из файла'),bk),
     el('p',{class:'lbl'},'Список клуба хранится только на этом устройстве, на сайт не отправляется.'));
   draw();upd();
+}
+function backupsCard(){
+  const a=snaps().slice().reverse();
+  if(!a.length)return el('span');
+  const fmt=t=>new Date(t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  return el('details',{class:'card noprint',style:'margin-top:12px'},
+    el('summary',{},'Копии на этом устройстве ('+a.length+') — если что-то пропало'),
+    a.map(x=>{let n=0;try{n=Object.keys(JSON.parse(x.db).exams).length}catch(e){}
+      return el('div',{class:'row',style:'margin-top:8px'},
+        el('span',{style:'flex:1'},fmt(x.t)+' · '+x.reason+' · '+n+' чел.'),
+        el('button',{class:'ghost',onclick:()=>{if(!confirm('Вернуть копию от '+fmt(x.t)+'? Текущие данные на этом устройстве будут заменены (копия текущих сохранится).'))return;
+          snap('до возврата копии');DB=migrate(JSON.parse(x.db));ensureSession();save();home()}},'Вернуть'))}));
 }
 function sessionCard(){
   const list=Object.values(DB.sessions).sort((a,b)=>b.date.localeCompare(a.date)||a.name.localeCompare(b.name));
@@ -388,6 +442,7 @@ function sessionCard(){
     const n=cntOf(CS);
     if(!confirm('Удалить экзамен «'+cur.name+'» целиком ('+n+' чел.)? Отметки пропадут и в облаке. Сначала скачай результаты (CSV), если они нужны.'))return;
     if(!confirm('Точно удалить «'+cur.name+'»? Отменить нельзя.'))return;
+    snap('до удаления экзамена');SY.allowMass=true;
     Object.values(DB.exams).filter(e=>e.ses===CS).forEach(e=>delete DB.exams[keyOf(e)]);
     delete DB.sessions[CS];ensureSession();CG='';GG='';save();home();
   };
@@ -412,13 +467,13 @@ function groupBar(){
 }
 function delExam(e,ask){
   if(ask&&!confirm('Удалить участника: '+e.name+' ('+e.kup+' куп)? Отметки пропадут и в облаке.'))return;
-  delete DB.exams[keyOf(e)];save();home();
+  snap('до удаления участника');delete DB.exams[keyOf(e)];save();home();
 }
 function delGroup(list,label){
   if(!list.length)return;
   if(!confirm('Удалить '+label+' ('+list.length+' чел.)? Отметки пропадут и в облаке. Сначала скачай результаты (CSV), если они нужны.'))return;
   if(!confirm('Точно удалить '+list.length+' человек? Отменить нельзя.'))return;
-  list.forEach(e=>delete DB.exams[keyOf(e)]);save();GG='';home();
+  snap('до удаления группы');SY.allowMass=true;list.forEach(e=>delete DB.exams[keyOf(e)]);save();GG='';home();
 }
 function savedList(){
   const ex=sessEx().sort((a,b)=>b.updated-a.updated);
