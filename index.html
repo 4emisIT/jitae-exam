@@ -307,13 +307,27 @@ function groupBar(){
     el('div',{class:'lbl',style:'margin-top:0'},'Групповой режим: вся группа по одной технике (без ограничения по числу людей)'),
     el('div',{class:'row'},
       el('input',{type:'date',value:GD,style:'width:auto',onchange:e=>{GD=e.target.value||today();GB=null;GI=0;home()}}),
-      el('button',{class:'go',style:'width:auto;flex:1;margin:0',disabled:n?false:'disabled',onclick:()=>group()},'Открыть группу ('+n+' чел.)')));
+      el('button',{class:'go',style:'width:auto;flex:1;margin:0',disabled:n?false:'disabled',onclick:()=>group()},'Открыть группу ('+n+' чел.)'),
+      el('button',{class:'ghost',disabled:n?false:'disabled',onclick:delGroup},'Удалить всю группу')));
+}
+function delExam(e,ask){
+  if(ask&&!confirm('Удалить экзамен: '+e.name+' ('+e.kup+' куп)? Отметки пропадут и в облаке.'))return;
+  delete DB.exams[exKey(e.name,e.kup)];save();home();
+}
+function delGroup(){
+  const ex=Object.values(DB.exams).filter(e=>e.date===GD);
+  if(!ex.length)return;
+  if(!confirm('Удалить ВСЮ группу за '+GD+' ('+ex.length+' чел.)? Отметки пропадут и в облаке. Сначала скачай результаты (CSV), если они нужны.'))return;
+  if(!confirm('Точно удалить '+ex.length+' экзаменов? Отменить нельзя.'))return;
+  ex.forEach(e=>delete DB.exams[exKey(e.name,e.kup)]);save();home();
 }
 function savedList(){
   const ex=Object.values(DB.exams).sort((a,b)=>b.updated-a.updated);
   if(!ex.length)return el('p',{},'Пока пусто.');
-  return el('div',{class:'list'},ex.map(e=>{const c=counts(e);return el('button',{class:'pick',onclick:()=>openExam(e.name,e.kup)},
-    e.name,el('small',{},e.kup+' куп · '+e.date+' · ✓'+c.g+' ~'+c.y+' ✗'+c.b+(c.n?' · не отмечено '+c.n:'')))}));
+  return el('div',{class:'list'},ex.map(e=>{const c=counts(e);return el('div',{class:'row',style:'flex-wrap:nowrap;gap:4px'},
+    el('button',{class:'pick',style:'flex:1',onclick:()=>openExam(e.name,e.kup)},
+      e.name,el('small',{},e.kup+' куп · '+e.date+' · ✓'+c.g+' ~'+c.y+' ✗'+c.b+(c.n?' · не отмечено '+c.n:''))),
+    el('button',{class:'rm',title:'Удалить',onclick:()=>delExam(e,true)},'✕'))}));
 }
 function importCsv(ev){
   const f=ev.target.files[0];if(!f)return;
@@ -367,7 +381,8 @@ function exam(e){
     el('div',{class:'bar'},el('h2',{},'Вся техника до '+e.kup+' куп (с белого пояса)'),el('div',{class:'cnt'},cg,cy,cb,cn)),
     cols,
     el('div',{class:'foot'},note,date),
-    el('button',{class:'go',onclick:()=>result(e)},'Итог'));
+    el('button',{class:'go',onclick:()=>result(e)},'Итог'),
+    el('button',{class:'ghost',style:'margin-top:10px',onclick:()=>delExam(e,true)},'Удалить этот экзамен'));
   refresh();
 }
 
@@ -439,7 +454,7 @@ function result(e){
     el('div',{class:'row noprint',style:null},
       el('button',{class:'ghost',onclick:()=>navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>alert('Скопировано'))},'Копировать'),
       el('button',{class:'ghost',onclick:()=>print()},'Печать'),
-      el('button',{class:'ghost',onclick:()=>{if(confirm('Удалить этот экзамен?')){delete DB.exams[exKey(e.name,e.kup)];save();home()}}},'Удалить')));
+      el('button',{class:'ghost',onclick:()=>delExam(e,true)},'Удалить')));
 }
 function backup(){
   const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(DB)],{type:'application/json'})),download:'jitae-exam-'+today()+'.json'});
