@@ -192,6 +192,7 @@ function home(){
     info.textContent=sel.name?('Выбран: '+sel.name+(sel.kup?' → '+sel.kup+' куп':'')):'';
     go.textContent=sel.name&&sel.kup&&DB.exams[exKey(sel.name,sel.kup)]?'Продолжить экзамен':'Начать экзамен';
   }
+  const bk=el('input',{type:'file',accept:'.json,application/json',hidden:true,onchange:restore});
   const csv=el('input',{type:'file',accept:'.csv,text/csv,text/plain',hidden:true,onchange:importCsv});
   app.append(
     el('div',{class:'card'},
@@ -206,6 +207,9 @@ function home(){
     el('div',{class:'row noprint'},
       el('button',{class:'ghost',onclick:()=>csv.click()},'Загрузить список клуба (CSV)'),
       el('button',{class:'ghost',onclick:exportAll},'Скачать все результаты (CSV)'),csv),
+    el('div',{class:'row noprint',style:'margin-top:8px'},
+      el('button',{class:'ghost',onclick:backup},'Перенести на другое устройство: сохранить всё в файл'),
+      el('button',{class:'ghost',onclick:()=>bk.click()},'Загрузить из файла'),bk),
     el('p',{class:'lbl'},'Список клуба хранится только на этом устройстве, на сайт не отправляется.'));
   draw();upd();
 }
@@ -346,6 +350,23 @@ function result(e){
       el('button',{class:'ghost',onclick:()=>navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>alert('Скопировано'))},'Копировать'),
       el('button',{class:'ghost',onclick:()=>print()},'Печать'),
       el('button',{class:'ghost',onclick:()=>{if(confirm('Удалить этот экзамен?')){delete DB.exams[exKey(e.name,e.kup)];save();home()}}},'Удалить')));
+}
+function backup(){
+  const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(DB)],{type:'application/json'})),download:'jitae-exam-'+today()+'.json'});
+  document.body.append(a);a.click();a.remove();
+}
+function restore(ev){
+  const f=ev.target.files[0];if(!f)return;
+  f.text().then(t=>{
+    let d;try{d=JSON.parse(t)}catch(e){alert('Не тот файл');return}
+    const have=new Set(DB.roster.map(r=>r.name));
+    (d.roster||[]).forEach(r=>{if(!have.has(r.name)){DB.roster.push(r);have.add(r.name)}});
+    DB.roster.sort((a,b)=>a.name.localeCompare(b.name));
+    let n=0;
+    for(const k in (d.exams||{})){const x=d.exams[k],y=DB.exams[k];
+      if(!y||(x.updated||0)>(y.updated||0)){DB.exams[k]=x;n++}}
+    save();alert('Загружено: спортсменов в списке '+DB.roster.length+', экзаменов обновлено '+n);home();
+  });
 }
 function exportAll(){
   const rows=[['ФИО','куп','дата','раздел','техника','оценка']];
