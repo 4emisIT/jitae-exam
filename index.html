@@ -92,6 +92,22 @@ td.ac,span.ac{text-align:center;font-weight:700;white-space:nowrap}
 .ann .wb{color:var(--b);font-weight:600}.ann .wy{color:#a87c00;font-weight:600}
 .legend{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
 .legend .ac{padding:8px 12px;border-radius:8px}.legend .lg{color:var(--mut);font-size:13px}
+.mxw{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.mx{border-collapse:separate;border-spacing:0;width:100%}
+.mx th,.mx td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0}
+.mx th{position:sticky;top:0;background:var(--ink);color:var(--bg);padding:8px 8px;text-align:center;font-size:14px;vertical-align:top;min-width:110px;z-index:2}
+.mx th b,.mx th i{display:block}.mx th i{font-style:normal;font-weight:400;opacity:.75;font-size:12px}
+.mx th.pn,.mx td.pn{position:sticky;left:0;text-align:left;min-width:170px;background:var(--card);z-index:1;padding:8px 12px}
+.mx th.pn{background:var(--ink);z-index:3}
+.mx td.pn b{display:block}.mx td.pn i{font-style:normal;font-size:12px;color:var(--mut)}
+.mx td.pn.sel{outline:3px solid var(--red);outline-offset:-3px}
+.mx td.cell{height:60px;text-align:center;font-size:26px;font-weight:700;cursor:pointer;user-select:none}
+.mx td.cell.g{background:var(--g);color:#fff}.mx td.cell.y{background:var(--y);color:#fff}.mx td.cell.b{background:var(--b);color:#fff}
+.mx td.na{background:var(--bg);color:var(--mut);cursor:default}
+.hb{display:flex;gap:4px;justify-content:center;margin-top:6px}
+.mx .hb .mk{border:0;border-radius:8px;color:#fff;padding:6px 10px;font-size:15px;font-weight:700}
+.mx .hb .mk.g{background:var(--g)}.mx .hb .mk.y{background:var(--y)}.mx .hb .mk.b{background:var(--b)}
+.tabs.sections button{font-weight:700}
 @media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}header,.noprint{display:none!important}body{background:#fff;color:#000}}
 </style>
 </head>
@@ -482,58 +498,72 @@ function group(){
   const kupsAll=[...new Set(pool.map(e=>e.kup))].sort((a,b)=>b-a);
   if(GF&&!kupsAll.includes(GF))GF=0;
   const ex=pool.filter(e=>!GF||e.kup===GF);
-  const L=[],seen=new Set();
-  SEC.forEach(([key,title])=>ex.forEach(e=>{const s=sectionsFor(e.kup).find(x=>x.id===key);
-    if(s)s.items.forEach(i=>{if(!seen.has(i.id)){seen.add(i.id);L.push({sec:title,...i})}})}));
-  const so=Object.fromEntries(SEC.map(([k],i)=>[k,i]));
-  L.sort((a,b)=>so[a.id.split('.')[1]||'poomsae']-so[b.id.split('.')[1]||'poomsae']||(a.id.replace('P0','P9')<b.id.replace('P0','P9')?-1:1));
-  if(!L.length){home();return}
-  GI=Math.min(Math.max(GI,0),L.length-1);
-  const it=L[GI];
-  const has=e=>sectionsFor(e.kup).some(s=>s.items.some(i=>i.id===it.id));
-  const people=ex.filter(has).sort((a,b)=>a.name.localeCompare(b.name));
-  const go=d=>{GI+=d;group()};
-  const sel=el('select',{onchange:e=>{GI=+e.target.value;group()}},
-    L.map((x,i)=>el('option',{value:i,selected:i===GI?'selected':null},x.sec+' · '+(x.ko||x.ru))));
+  const idsOf={};const ids=e=>idsOf[e.kup]||(idsOf[e.kup]=new Set(sectionsFor(e.kup).flatMap(x=>x.items.map(i=>i.id))));
+  // разделы: в каждом — объединённый список техник тех, кто сейчас на экране
+  const secs=SEC.map(([key,title])=>{
+    const m=new Map();
+    ex.forEach(e=>{const x=sectionsFor(e.kup).find(y=>y.id===key);if(x)x.items.forEach(i=>m.set(i.id,i))});
+    const items=[...m.values()].sort((a,b)=>a.id.replace('P0','P9')<b.id.replace('P0','P9')?-1:1);
+    return {key,title,items};
+  }).filter(x=>x.items.length);
+  if(!secs.length){home();return}
+  GI=Math.min(Math.max(GI,0),secs.length-1);
+  const sec=secs[GI];
+  const people=ex.filter(e=>sec.items.some(i=>ids(e).has(i.id))).sort((a,b)=>a.name.localeCompare(b.name));
+  const NEXT={undefined:'g',g:'y',y:'b',b:undefined};
+  const SYM={g:'✓',y:'~',b:'✗'};
   const cnt=el('div',{class:'lbl',style:'margin:0'});
-  const paint=(row,e)=>{const v=e.marks[it.id];row.classList.toggle('done',!!v);row.classList.toggle('sel',SELMODE&&SELS.has(keyOf(e)));
-    row.querySelectorAll('.m button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))};
-  const upd=()=>{cnt.textContent='Отмечено: '+people.filter(e=>e.marks[it.id]).length+' из '+people.length};
-  const rows=people.map(e=>{
-    const row=el('div',{class:'it'},
-      el('div',{class:'nm',onclick:()=>{if(SELMODE){const k=keyOf(e);SELS.has(k)?SELS.delete(k):SELS.add(k);paint(row,e);selInfo()}else exam(e)}},
-        el('b',{},e.name),el('i',{},e.kup+' куп'+(e.grp&&!GG?' · '+e.grp:''))),
-      el('div',{class:'m'},[['g','✓'],['y','~'],['b','✗']].map(([v,t])=>el('button',{class:v,'data-v':v,onclick:()=>{
-        if(e.marks[it.id]===v)delete e.marks[it.id];else e.marks[it.id]=v;e.updated=Date.now();save();paint(row,e);upd()}},t))));
-    paint(row,e);return row;
+  const upd=()=>{let tot=0,done=0;people.forEach(e=>sec.items.forEach(i=>{if(ids(e).has(i.id)){tot++;if(e.marks[i.id])done++}}));
+    cnt.textContent='Отмечено: '+done+' из '+tot};
+  const paintCell=(td,e,i)=>{const v=e.marks[i.id];td.className='cell'+(v?' '+v:'');td.textContent=v?SYM[v]:''};
+  const setMark=(e,id,v)=>{if(v===undefined)delete e.marks[id];else e.marks[id]=v;e.updated=Date.now()};
+  const rowsEl=people.map(e=>{
+    const nm=el('td',{class:'pn'+(SELMODE&&SELS.has(keyOf(e))?' sel':''),onclick:()=>{
+      if(SELMODE){const k=keyOf(e);SELS.has(k)?SELS.delete(k):SELS.add(k);nm.classList.toggle('sel',SELS.has(k));selInfo()}else exam(e)}},
+      el('b',{},e.name),el('i',{},e.kup+' куп'+(e.grp&&!GG?' · '+e.grp:'')));
+    return el('tr',{},nm,sec.items.map(i=>{
+      if(!ids(e).has(i.id))return el('td',{class:'cell na'},'·');
+      const td=el('td',{});paintCell(td,e,i);
+      td.onclick=()=>{setMark(e,i.id,NEXT[e.marks[i.id]]);save();paintCell(td,e,i);upd()};
+      return td;
+    }));
   });
   const selBar=el('div',{class:'row selbar'});
   function selInfo(){
     const n=people.filter(e=>SELS.has(keyOf(e))).length;
     selBar.replaceChildren(
-      el('b',{},'Выбрано: '+n),
+      el('b',{},'Выбрано: '+n+' · потом нажми ✓ ~ ✗ над нужной техникой'),
       el('button',{class:'ghost',onclick:()=>{people.forEach(e=>SELS.add(keyOf(e)));group()}},'Все'),
-      el('button',{class:'ghost',onclick:()=>{SELS.clear();group()}},'Снять'),
-      ...[['g','✓'],['y','~'],['b','✗']].map(([v,t])=>el('button',{class:'mk '+v,disabled:n?null:'disabled',onclick:()=>{
-        people.filter(e=>SELS.has(keyOf(e))).forEach(e=>{e.marks[it.id]=v;e.updated=Date.now()});save();SELS.clear();group()}},t)));
+      el('button',{class:'ghost',onclick:()=>{SELS.clear();group()}},'Снять'));
   }
-  app.append(
+  const apply=(item,v,onlySel)=>{
+    people.forEach(e=>{if(!ids(e).has(item.id))return;
+      if(onlySel){if(SELS.has(keyOf(e)))setMark(e,item.id,v)}
+      else if(!e.marks[item.id])setMark(e,item.id,v)});
+    save();if(onlySel)SELS.clear();group();
+  };
+  const head=el('tr',{},el('th',{class:'pn'},'Спортсмен'),sec.items.map(i=>el('th',{},
+    el('b',{},i.ko||i.ru),i.ko&&i.ru?el('i',{},i.ru):null,
+    SELMODE
+      ?el('div',{class:'hb'},['g','y','b'].map(v=>el('button',{class:'mk '+v,onclick:()=>apply(i,v,true)},SYM[v])))
+      :el('div',{class:'hb'},el('button',{class:'mk g',onclick:()=>apply(i,'g',false)},'всем ✓')))));
+  const nextBtn=GI<secs.length-1;
+  const kids=[
     groups.length?el('div',{class:'tabs'},[['Все группы',''],...groups.map(g=>[g,g])].map(([t,g])=>el('button',{class:g===GG?'on':'',onclick:()=>{GG=g;GF=0;GI=0;group()}},t))):null,
     el('div',{class:'tabs'},[['Все',0],...kupsAll.map(k=>[k+' куп',k])].map(([t,k])=>el('button',{class:k===GF?'on':'',onclick:()=>{GF=k;GI=0;group()}},t))),
-    el('div',{class:'tech'},
-      el('button',{onclick:()=>go(-1),disabled:GI===0?'disabled':null},'‹'),
-      el('div',{class:'big'},el('b',{},it.ko||it.ru),el('i',{},(it.ko&&it.ru?it.ru+' · ':'')+it.sec+' · '+(GI+1)+'/'+L.length),sel),
-      el('button',{onclick:()=>go(1),disabled:GI===L.length-1?'disabled':null},'›')),
+    el('div',{class:'tabs sections'},secs.map((x,n)=>el('button',{class:n===GI?'on':'',onclick:()=>{GI=n;group()}},x.title))),
     el('div',{class:'row',style:'margin-bottom:10px'},cnt,
-      el('button',{class:'ghost',style:'margin-left:auto'+(SELMODE?';background:var(--ink);color:var(--bg)':''),onclick:()=>{SELMODE=!SELMODE;SELS.clear();group()}},SELMODE?'Выбор: вкл':'Выбрать нескольких'),
-      el('button',{class:'ghost',onclick:()=>{people.forEach(x=>{if(!x.marks[it.id])x.marks[it.id]='g';x.updated=Date.now()});save();group()}},'Неотмеченным ✓')),
+      el('span',{class:'lbl',style:'margin:0'},'Нажимай на клетку: ✓ → ~ → ✗ → пусто'),
+      el('button',{class:'ghost',style:'margin-left:auto'+(SELMODE?';background:var(--ink);color:var(--bg)':''),onclick:()=>{SELMODE=!SELMODE;SELS.clear();group()}},SELMODE?'Выбор: вкл':'Выбрать нескольких')),
     SELMODE?selBar:null,
-    el('div',{class:'ath'},rows),
-    el('button',{class:'go',onclick:()=>go(1),disabled:GI===L.length-1?'disabled':null},'Следующая техника ›'),
+    el('div',{class:'mxw'},el('table',{class:'mx'},head,rowsEl)),
+    nextBtn?el('button',{class:'go',onclick:()=>{GI++;group();scrollTo(0,0)}},'Следующий раздел: '+secs[GI+1].title+' ›'):null,
     el('div',{class:'row',style:'margin-top:12px'},
       el('button',{class:'ghost',onclick:()=>announce(pool,DB.sessions[CS].name+(GG?' · '+GG:''))},'Результаты для объявления'),
       el('button',{class:'ghost',onclick:()=>groupResults(pool,DB.sessions[CS].name+(GG?' · '+GG:''))},'Итоги'),
-      el('button',{class:'ghost',onclick:()=>delGroup(pool,GG?'группу «'+GG+'»':'всех участников экзамена')},GG?'Удалить эту группу':'Удалить всех')));
+      el('button',{class:'ghost',onclick:()=>delGroup(pool,GG?'группу «'+GG+'»':'всех участников экзамена')},GG?'Удалить эту группу':'Удалить всех'))
+  ].filter(Boolean);
+  app.append(...kids);
   if(SELMODE)selInfo();
   upd();
 }
