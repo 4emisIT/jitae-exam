@@ -87,7 +87,7 @@ select{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);b
 td.ac,span.ac{text-align:center;font-weight:700;white-space:nowrap}
 .cg{background:#1f8a4c;color:#fff}.cy{background:#f2c230;color:#111}.cb{background:#c01e12;color:#fff}
 .ann td.ac{font-size:17px;padding:10px 8px}
-.ann td.nm2{font-weight:600;font-size:14px;text-align:left;vertical-align:top;white-space:normal;min-width:130px}
+.ann td.nm2{font-size:14px;text-align:left;vertical-align:top;white-space:normal;min-width:130px}
 .ann .nmc{font-weight:700;font-size:17px}
 .ann .weak{font-size:13px;color:var(--mut)}
 .ann .wb{color:var(--b);font-weight:600}.ann .wy{color:#a87c00;font-weight:600}
@@ -681,12 +681,10 @@ function announce(list,title){
   if(!people.length){app.append(el('div',{class:'card'},'Пока нет ни одной отметки.'));return}
   const cell=(c)=>{
     if(!c)return el('td',{});
-    const cls=c.b?'cb':c.y?'cy':'cg';
-    const ln=(lab,txt)=>el('div',{style:'margin:2px 0'},el('b',{},lab+': '),txt);
-    return el('td',{class:'ac nm2 '+cls},
-      c.b?ln('плохо',c.nb.join(', ')):'',
-      c.y?ln('средне',c.ny.join(', ')):'',
-      c.g?ln('хорошо',c.b||c.y?String(c.g):'все '+c.g):'');
+    if(!c.b&&!c.y)return el('td',{});
+    return el('td',{class:'nm2'},
+      c.nb.length?el('div',{class:'wb'},c.nb.join(', ')):'',
+      c.ny.length?el('div',{class:'wy'},c.ny.join(', ')):'');
   };
   const tbl=el('table',{class:'tbl ann'},
     el('tr',{},[el('th',{},'Спортсмен'),el('th',{},'Куп'),...cols.map(([k,t])=>el('th',{},t)),el('th',{},'Итог')]),
@@ -701,10 +699,9 @@ function announce(list,title){
     el('div',{class:'card res'},
       el('h3',{style:'margin-top:0'},title+' · '+sessDate(people[0].e)),
       el('div',{class:'legend'},
-        el('span',{class:'ac cg'},'зелёный — хорошо'),
-        el('span',{class:'ac cy'},'жёлтый — надо подучить'),
-        el('span',{class:'ac cb'},'красный — плохо'),
-        el('span',{class:'lg'},'В клетке: сколько техник каждой оценки. Итог: порог «сдал» задаётся в «Итогах группы». Цвет — по худшей. Неотмеченное не показано.')),
+        el('span',{class:'wy'},'жёлтый — надо подучить'),
+        el('span',{class:'wb'},'красный — плохо'),
+        el('span',{class:'lg'},'Пустая клетка — всё хорошо. Итог: порог «сдал» задаётся в «Итогах группы». Неотмеченное не показано.')),
       tbl),
     el('div',{class:'row noprint',style:'margin-top:12px'},
       el('button',{class:'ghost',onclick:()=>print()},'Печать / PDF'),
