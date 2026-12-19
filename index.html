@@ -675,7 +675,7 @@ function announce(list,title){
     const pf=sectionsFor(e.kup).filter(x=>x.id==='poomsae').some(x=>x.items.some(i=>e.marks[i.id]==='b'));
     const th=Number(localStorage.getItem('jitae-exam-th')||70);
     const st=pf?'не сдал':cc.n?'не закончено':pct>=th?'сдал':'не сдал';
-    return {e,per,weak,st};
+    return {e,per,weak,st,pct};
   }).filter(r=>Object.keys(r.per).length);
   const cols=SEC.filter(([k])=>people.some(r=>r.per[k]));
   if(!people.length){app.append(el('div',{class:'card'},'Пока нет ни одной отметки.'));return}
@@ -691,7 +691,7 @@ function announce(list,title){
     people.map(r=>el('tr',{},
       el('td',{class:'nmc'},r.e.name),el('td',{},r.e.kup),
       cols.map(([k])=>cell(r.per[k])),
-      el('td',{class:'ac '+(r.st==='сдал'?'cg':r.st==='не сдал'?'cb':'cy')},r.st))));
+      el('td',{class:'ac '+(r.st==='сдал'?'cg':r.st==='не сдал'?'cb':'cy')},r.st+' · '+r.pct+'%'))));
   const csv='\uFEFF'+[['ФИО','куп','группа','итог','раздел','хорошо','средне','плохо']].concat(
     people.flatMap(r=>cols.filter(([k])=>r.per[k]).map(([k,t])=>[r.e.name,r.e.kup,r.e.grp||'',r.st,t,r.per[k].g,r.per[k].y,r.per[k].b])))
     .map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');
