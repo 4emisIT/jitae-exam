@@ -670,24 +670,29 @@ function announce(list,title){
       sec.items.forEach(i=>{const m=e.marks[i.id];if(m){c[m]++;if(m!=='g')weak.push({m,t:i.ko||i.ru,sec:sec.title})}});
       if(c.g+c.y+c.b)per[sec.id]=c;
     });
-    return {e,per,weak};
+    const cc=counts(e),tot=cc.g+cc.y+cc.b+cc.n,pct=Math.round((cc.g+cc.y*0.5)/tot*100);
+    const pf=sectionsFor(e.kup).filter(x=>x.id==='poomsae').some(x=>x.items.some(i=>e.marks[i.id]==='b'));
+    const th=Number(localStorage.getItem('jitae-exam-th')||70);
+    const st=pf?'не сдал':cc.n?'не закончено':pct>=th?'сдал':'не сдал';
+    return {e,per,weak,st};
   }).filter(r=>Object.keys(r.per).length);
   const cols=SEC.filter(([k])=>people.some(r=>r.per[k]));
   if(!people.length){app.append(el('div',{class:'card'},'Пока нет ни одной отметки.'));return}
   const cell=(c)=>{
     if(!c)return el('td',{});
     const cls=c.b?'cb':c.y?'cy':'cg';
-    const t=[c.g?'✓'+c.g:'',c.y?'~'+c.y:'',c.b?'✗'+c.b:''].filter(Boolean).join(' ');
+    const t=[c.g?'хорошо '+c.g:'',c.y?'средне '+c.y:'',c.b?'плохо '+c.b:''].filter(Boolean).join(', ');
     return el('td',{class:'ac '+cls},t);
   };
   const tbl=el('table',{class:'tbl ann'},
-    el('tr',{},[el('th',{},'Спортсмен'),el('th',{},'Куп'),...cols.map(([k,t])=>el('th',{},t)),el('th',{},'Что подтянуть')]),
+    el('tr',{},[el('th',{},'Спортсмен'),el('th',{},'Куп'),...cols.map(([k,t])=>el('th',{},t)),el('th',{},'Итог'),el('th',{},'Что подтянуть')]),
     people.map(r=>el('tr',{},
       el('td',{class:'nmc'},r.e.name),el('td',{},r.e.kup),
       cols.map(([k])=>cell(r.per[k])),
+      el('td',{class:'ac '+(r.st==='сдал'?'cg':r.st==='не сдал'?'cb':'cy')},r.st),
       el('td',{class:'weak'},r.weak.sort((a,b)=>a.m<b.m?1:-1).map(w=>el('span',{class:w.m==='b'?'wb':'wy'},w.t)).reduce((acc,x,i)=>i?[...acc,', ',x]:[x],[])))));
-  const csv='\uFEFF'+[['ФИО','куп','группа','раздел','хорошо','средне','плохо']].concat(
-    people.flatMap(r=>cols.filter(([k])=>r.per[k]).map(([k,t])=>[r.e.name,r.e.kup,r.e.grp||'',t,r.per[k].g,r.per[k].y,r.per[k].b])))
+  const csv='\uFEFF'+[['ФИО','куп','группа','итог','раздел','хорошо','средне','плохо']].concat(
+    people.flatMap(r=>cols.filter(([k])=>r.per[k]).map(([k,t])=>[r.e.name,r.e.kup,r.e.grp||'',r.st,t,r.per[k].g,r.per[k].y,r.per[k].b])))
     .map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');
   app.append(
     el('div',{class:'card res'},
@@ -696,7 +701,7 @@ function announce(list,title){
         el('span',{class:'ac cg'},'зелёный — хорошо'),
         el('span',{class:'ac cy'},'жёлтый — надо подучить'),
         el('span',{class:'ac cb'},'красный — плохо'),
-        el('span',{class:'lg'},'В клетке: сколько техник каждой оценки. Цвет — по худшей. Неотмеченное не показано.')),
+        el('span',{class:'lg'},'В клетке: сколько техник каждой оценки. Итог: порог «сдал» задаётся в «Итогах группы». Цвет — по худшей. Неотмеченное не показано.')),
       tbl),
     el('div',{class:'row noprint',style:'margin-top:12px'},
       el('button',{class:'ghost',onclick:()=>print()},'Печать / PDF'),
