@@ -380,7 +380,8 @@ async function loadMaster(){
   let add=0;
   j.fighters.forEach(f=>{const n=String(f.name||'').trim();
     if(n.length<3||/^treneri$/i.test(String(f.group||'').trim())||have.has(n.toLowerCase()))return;
-    DB.roster.push({name:n,birth:''});have.add(n.toLowerCase());add++});
+    DB.roster.push({name:n,birth:'',id:f.id||''});have.add(n.toLowerCase());add++});
+  j.fighters.forEach(f=>{const r=DB.roster.find(x=>x.name.toLowerCase()===String(f.name||'').trim().toLowerCase());if(r&&f.id&&!r.id)r.id=f.id});
   DB.roster.sort((a,b)=>a.name.localeCompare(b.name));
   MS.last=Date.now();saveMS();save();
   alert('Мастер-лист: в нём '+j.fighters.length+', добавлено новых '+add+'. Всего в списке: '+DB.roster.length);
@@ -713,8 +714,14 @@ function announce(list,title){
   const csv='\uFEFF'+[['ФИО','куп','группа','итог','раздел','хорошо','средне','плохо']].concat(
     people.flatMap(r=>cols.filter(([k])=>r.per[k]).map(([k,t])=>[r.e.name,r.e.kup,r.e.grp||'',r.st,t,r.per[k].g,r.per[k].y,r.per[k].b])))
     .map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');
-  const gsHead=['Дата','Группа','ФИО','Куп',...cols.map(([k,t])=>t),'Процент','Итог'];
-  const gsRows=people.map(r=>[sessDate(r.e),r.e.grp||'',r.e.name,r.e.kup,...cols.map(([k])=>{const c=r.per[k];return c?(c.g?'✓'+c.g:'')+(c.y?' ~'+c.y:'')+(c.b?' ✗'+c.b:''):''}).map(x=>String(x).trim()),r.pct,r.st]);
+  const gsHead=['Дата','Группа','Nr','Fighter_ID','Имя Фамилия','Kup','Ошибки','Результат','Источник'];
+  const nrBy={},idOf=n=>{const f=DB.roster.find(x=>x.name.toLowerCase()===n.toLowerCase());return f&&f.id?f.id:''};
+  const gsRows=people.map(r=>{
+    const g=r.e.grp||'';nrBy[g]=(nrBy[g]||0)+1;
+    const bad=r.weak.filter(w=>w.m==='b').map(w=>w.t),mid=r.weak.filter(w=>w.m==='y').map(w=>w.t);
+    const err=[bad.length?'плохо: '+bad.join(', '):'',mid.length?'средне: '+mid.join(', '):''].filter(Boolean).join('; ');
+    return [sessDate(r.e),g,nrBy[g],idOf(r.e.name),r.e.name,r.e.kup,err,r.st+' · '+r.pct+'%','Экзамен'];
+  });
   const gu=el('input',{type:'text',placeholder:'Ссылка таблицы (…/exec)',value:GS.url,autocapitalize:'off',autocomplete:'off',onchange:ev=>{GS.url=ev.target.value.trim();saveGS()}});
   const gt=el('input',{type:'password',placeholder:'Пароль таблицы',value:GS.token,autocomplete:'off',style:'margin-top:8px',onchange:ev=>{GS.token=ev.target.value.trim();saveGS()}});
   app.append(
