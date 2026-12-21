@@ -422,6 +422,31 @@ async function sendGS(rows,left,btn){
   btn.disabled=false;btn.textContent=old;
 }
 
+// запись из мастер-листа по имени; порядок «имя фамилия» / «фамилия имя» не важен
+const words=n=>n.toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
+const inMaster=n=>{
+  const exact=DB.roster.find(x=>x.id&&x.name.toLowerCase()===n.toLowerCase());
+  if(exact)return exact;
+  const same=DB.roster.filter(x=>x.id&&words(x.name)===words(n));
+  return same.length&&same.every(x=>String(x.id)===String(same[0].id))?same[0]:null;
+};
+
+/* Исправить имя участника экзамена, не теряя отметок */
+function renameExam(e){
+  const m=inMaster(e.name);
+  const v=prompt('Имя и фамилия',m?m.name:e.name);
+  const n=String(v||'').trim().replace(/\s+/g,' ');
+  if(!n||n===e.name)return;
+  if(DB.exams[keyOf(Object.assign({},e,{name:n}))]){alert('В этом экзамене уже есть «'+n+'» на этот куп.');return}
+  snap('до исправления имени');SY.allowMass=true;
+  const old=e.name;
+  delete DB.exams[keyOf(e)];e.name=n;e.updated=Date.now();DB.exams[keyOf(e)]=e;
+  // убрать из списка клуба старую запись без номера, если новая есть в мастер-листе
+  if(DB.roster.some(r=>r.id&&r.name===n))DB.roster=DB.roster.filter(r=>r.id||r.name!==old);
+  else if(!DB.roster.some(r=>r.name===n))DB.roster.push({name:n,birth:''});
+  save();exam(e);
+}
+
 /* ===== Экран 1: выбор ===== */
 let sel={name:'',kup:null,q:''};
 function home(){
@@ -596,6 +621,7 @@ function exam(e){
     cols,
     el('div',{class:'foot'},note,date,el('datalist',{id:'grps'},[...new Set(sessEx().map(x=>x.grp).filter(Boolean))].map(g=>el('option',{value:g})))),
     el('button',{class:'go',onclick:()=>result(e)},'Итог'),
+    el('button',{class:'ghost',style:'margin-top:10px',onclick:()=>renameExam(e)},'Исправить имя'),
     el('button',{class:'ghost',style:'margin-top:10px',onclick:()=>delExam(e,true)},'Удалить этот экзамен'));
   refresh();
 }
@@ -721,14 +747,6 @@ function announce(list,title){
     people.flatMap(r=>cols.filter(([k])=>r.per[k]).map(([k,t])=>[r.e.name,r.e.kup,r.e.grp||'',r.st,t,r.per[k].g,r.per[k].y,r.per[k].b])))
     .map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');
   // строки для таблицы: формат задаёт её скрипт (action put_results)
-  // запись из мастер-листа по имени; порядок «имя фамилия» / «фамилия имя» не важен
-  const words=n=>n.toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
-  const inMaster=n=>{
-    const exact=DB.roster.find(x=>x.id&&x.name.toLowerCase()===n.toLowerCase());
-    if(exact)return exact;
-    const same=DB.roster.filter(x=>x.id&&words(x.name)===words(n));
-    return same.length&&same.every(x=>String(x.id)===String(same[0].id))?same[0]:null;
-  };
   const gsRows=[],gsLeft=[];
   people.forEach(r=>{
     const m=inMaster(r.e.name),fid=m?String(m.id):'';
