@@ -721,17 +721,24 @@ function announce(list,title){
     people.flatMap(r=>cols.filter(([k])=>r.per[k]).map(([k,t])=>[r.e.name,r.e.kup,r.e.grp||'',r.st,t,r.per[k].g,r.per[k].y,r.per[k].b])))
     .map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');
   // строки для таблицы: формат задаёт её скрипт (action put_results)
-  const idOf=n=>{const f=DB.roster.find(x=>x.name.toLowerCase()===n.toLowerCase());return f&&f.id?String(f.id):''};
+  // запись из мастер-листа по имени; порядок «имя фамилия» / «фамилия имя» не важен
+  const words=n=>n.toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
+  const inMaster=n=>{
+    const exact=DB.roster.find(x=>x.id&&x.name.toLowerCase()===n.toLowerCase());
+    if(exact)return exact;
+    const same=DB.roster.filter(x=>x.id&&words(x.name)===words(n));
+    return same.length&&same.every(x=>String(x.id)===String(same[0].id))?same[0]:null;
+  };
   const gsRows=[],gsLeft=[];
   people.forEach(r=>{
-    const fid=idOf(r.e.name);
+    const m=inMaster(r.e.name),fid=m?String(m.id):'';
     if(r.st==='не закончено'){gsLeft.push(r.e.name+': экзамен не закончен');return}
     if(!fid){gsLeft.push(r.e.name+': нет номера из мастер-листа');return}
     const bad=r.weak.filter(w=>w.m==='b').map(w=>w.t),mid=r.weak.filter(w=>w.m==='y').map(w=>w.t);
     const err=[bad.length?'плохо: '+bad.join(', '):'',mid.length?'средне: '+mid.join(', '):''].filter(Boolean).join('; ');
     const ok=r.st==='сдал',kup=Number(r.e.kup);
     // в таблице Kup — пояс ПОСЛЕ экзамена: кто не сдал, остаётся на прежнем
-    gsRows.push({date:sessDate(r.e),group:r.e.grp||'',fid,name:r.e.name,kup:String(ok?kup:Math.min(10,kup+1)),err,res:ok?'Сдал':'Пересдача'});
+    gsRows.push({date:sessDate(r.e),group:r.e.grp||'',fid,name:m.name,kup:String(ok?kup:Math.min(10,kup+1)),err,res:ok?'Сдал':'Пересдача'});
   });
   const gu=el('input',{type:'text',placeholder:'Ссылка таблицы (…/exec)',value:GS.url,autocapitalize:'off',autocomplete:'off',onchange:ev=>{GS.url=ev.target.value.trim();saveGS()}});
   const gt=el('input',{type:'password',placeholder:'Пароль таблицы',value:GS.token,autocomplete:'off',style:'margin-top:8px',onchange:ev=>{GS.token=ev.target.value.trim();saveGS()}});
