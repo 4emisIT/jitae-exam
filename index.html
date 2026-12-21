@@ -368,7 +368,7 @@ if(SY.code)setTimeout(sync,300);
 const MK='jitae-exam-master';
 const MS=Object.assign({url:'',token:'',last:0},JSON.parse(localStorage.getItem(MK)||'{}'));
 const saveMS=()=>localStorage.setItem(MK,JSON.stringify(MS));
-async function loadMaster(){
+async function loadMaster(replace){
   if(!MS.url||!MS.token){alert('Впиши ссылку и пароль мастер-листа');return}
   let j;
   try{
@@ -376,6 +376,7 @@ async function loadMaster(){
     j=await r.json();
   }catch(e){alert('Мастер-лист не отвечает. Проверь интернет и ссылку.');return}
   if(!j||!j.ok||!Array.isArray(j.fighters)){alert('Мастер-лист ответил ошибкой: '+((j&&j.error)||'неизвестно')+(j&&j.error==='bad token'?' (неверный пароль)':''));return}
+  if(replace){replaceRoster(j.fighters);return}
   const have=new Set(DB.roster.map(r=>r.name.toLowerCase()));
   let add=0;
   j.fighters.forEach(f=>{const n=String(f.name||'').trim();
@@ -387,6 +388,21 @@ async function loadMaster(){
   alert('Мастер-лист: в нём '+j.fighters.length+', добавлено новых '+add+'. Всего в списке: '+DB.roster.length);
   home();
 }
+/* Список клуба = ровно мастер-лист. Экзамены и отметки не трогаются. Старый список стирается только после удачной загрузки. */
+function replaceRoster(fighters){
+  const seen=new Set(),next=[];
+  fighters.forEach(f=>{const n=String(f.name||'').trim(),k=n.toLowerCase();
+    if(n.length<3||/^treneri$/i.test(String(f.group||'').trim())||seen.has(k))return;
+    seen.add(k);const old=DB.roster.find(r=>r.name.toLowerCase()===k);
+    next.push({name:n,birth:(old&&old.birth)||'',id:f.id||''})});
+  if(!next.length){alert('Мастер-лист пустой. Список не изменён.');return}
+  const gone=DB.roster.filter(r=>!seen.has(r.name.toLowerCase())).length;
+  if(!confirm('Заменить список клуба мастер-листом?\nСейчас: '+DB.roster.length+', будет: '+next.length+'. Исчезнут из списка: '+gone+'.\nЭкзамены и результаты останутся.'))return;
+  snap('до замены списка');SY.allowMass=true;
+  DB.roster=next.sort((a,b)=>a.name.localeCompare(b.name));
+  MS.last=Date.now();saveMS();save();
+  alert('Готово. В списке: '+DB.roster.length+'.');home();
+}
 function masterBar(){
   const u=el('input',{type:'text',placeholder:'Ссылка мастер-листа (…/exec)',value:MS.url,autocapitalize:'off',autocomplete:'off'});
   const t=el('input',{type:'password',placeholder:'Пароль мастер-листа',value:MS.token,autocomplete:'off',style:'margin-top:8px'});
@@ -395,7 +411,8 @@ function masterBar(){
     u,t,
     el('div',{class:'row',style:'margin-top:8px'},
       el('button',{class:'go',style:'width:auto;flex:1;margin:0',onclick:()=>{MS.url=u.value.trim();MS.token=t.value.trim();saveMS();loadMaster()}},'Обновить список из мастер-листа')),
-    el('p',{class:'lbl'},(MS.last?'Обновлено: '+new Date(MS.last).toLocaleString('ru')+'. ':'')+'Ссылка и пароль хранятся только на этом устройстве. Новые бойцы добавляются в список, никто не удаляется.'));
+    el('button',{class:'ghost',style:'margin-top:8px',onclick:()=>{MS.url=u.value.trim();MS.token=t.value.trim();saveMS();loadMaster(true)}},'Заменить список мастер-листом'),
+    el('p',{class:'lbl'},(MS.last?'Обновлено: '+new Date(MS.last).toLocaleString('ru')+'. ':'')+'Ссылка и пароль хранятся только на этом устройстве. «Обновить» только добавляет новых, «Заменить» оставляет в списке только бойцов из мастер-листа.'));
 }
 
 /* ===== Отправка результатов в Google Таблицу (Apps Script) =====
